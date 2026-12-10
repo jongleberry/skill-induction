@@ -1,0 +1,18 @@
+{"type":"event_msg","payload":{"type":"task_started"}}
+{"type":"response_item","payload":{"type":"function_call","name":"functions.exec_command","call_id":"terminal","arguments":{"cmd":"cargo test"}}}
+{"type":"response_item","payload":{"type":"function_call_output","call_id":"terminal","output":"Chunk ID: example\nWall time: 0.06 seconds\nProcess running with session ID 54"}}
+{"type":"response_item","payload":{"type":"function_call","name":"functions.wait","call_id":"other-space","arguments":{"cell_id":"54"}}}
+{"type":"response_item","payload":{"type":"function_call_output","call_id":"other-space","output":"no matching cell"}}
+{"type":"response_item","payload":{"type":"function_call","name":"functions.write_stdin","call_id":"stdin","arguments":{"session_id":54,"chars":""}}}
+{"type":"response_item","payload":{"type":"function_call_output","call_id":"stdin","output":"finished"}}
+{"type":"event_msg","payload":{"type":"task_complete"}}
+{"type":"event_msg","payload":{"type":"task_started"}}
+{"type":"response_item","payload":{"type":"function_call","name":"read_board","call_id":"board","arguments":{"board_id":"synthetic-board"}}}
+{"type":"response_item","payload":{"type":"function_call_output","call_id":"board","output":"example"}}
+{"type":"response_item","payload":{"type":"function_call","name":"read_file","call_id":"side","arguments":{"Path":"/example/independent.txt"}}}
+{"type":"response_item","payload":{"type":"function_call_output","call_id":"side","output":"example"}}
+{"type":"response_item","payload":{"type":"function_call","name":"swarm_wait","call_id":"board-wait","arguments":{"board_id":"synthetic-board"}}}
+{"type":"response_item","payload":{"type":"function_call_output","call_id":"board-wait","output":"done"}}
+{"type":"response_item","payload":{"type":"function_call","name":"read_board","call_id":"other-board","arguments":{"board_id":"different-board"}}}
+{"type":"response_item","payload":{"type":"function_call_output","call_id":"other-board","output":"example"}}
+{"type":"event_msg","payload":{"type":"task_complete"}}

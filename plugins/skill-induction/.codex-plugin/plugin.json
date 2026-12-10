@@ -1,0 +1,24 @@
+{
+  "name": "skill-induction",
+  "version": "0.1.0",
+  "description": "Find recurring retries, failures, and token waste in local agent transcripts.",
+  "author": {
+    "name": "Jonathan Ong"
+  },
+  "homepage": "https://github.com/jongleberry/skill-induction",
+  "repository": "https://github.com/jongleberry/skill-induction",
+  "license": "MIT",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Skill induction",
+    "shortDescription": "Find recurring friction in agent sessions.",
+    "longDescription": "Find recurring retries, failures, and token waste in local agent transcripts.",
+    "developerName": "Jonathan Ong",
+    "category": "Productivity",
+    "capabilities": [],
+    "websiteURL": "https://github.com/jongleberry/skill-induction",
+    "defaultPrompt": [
+      "Audit recent agent sessions for repeated retries, failures, and token waste."
+    ]
+  }
+}

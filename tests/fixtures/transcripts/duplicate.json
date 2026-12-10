@@ -1,0 +1,4 @@
+{"session_id":"native-chain","steps":[
+  {"step_id":1,"source":"system"},
+  {"step_id":2,"source":"user","message":"already stored"}
+]}

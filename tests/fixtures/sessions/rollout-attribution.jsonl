@@ -1,0 +1,11 @@
+{"type":"session_meta","payload":{"id":"attributed-example","cwd":"/missing/worktree","git":{"repository_url":"https://example-private-token@github.com/Example/Attribution.git"}}}
+{"type":"event_msg","payload":{"type":"task_started"}}
+{"type":"turn_context","payload":{"model":"model-a","cwd":"/missing/worktree"}}
+{"type":"response_item","payload":{"type":"function_call","name":"exec_command","call_id":"attributed-one","arguments":{"cmd":"widget-check"}}}
+{"type":"response_item","payload":{"type":"function_call_output","call_id":"attributed-one","output":"exit: 127"}}
+{"type":"event_msg","payload":{"type":"task_complete"}}
+{"type":"event_msg","payload":{"type":"task_started"}}
+{"type":"turn_context","payload":{"model":"model-b","cwd":"/missing/worktree","git":{"repository_url":"git@github.com:example/attribution.git"}}}
+{"type":"response_item","payload":{"type":"function_call","name":"exec_command","call_id":"attributed-two","arguments":{"cmd":"widget-check"}}}
+{"type":"response_item","payload":{"type":"function_call_output","call_id":"attributed-two","output":"exit: 127"}}
+{"type":"event_msg","payload":{"type":"task_complete"}}

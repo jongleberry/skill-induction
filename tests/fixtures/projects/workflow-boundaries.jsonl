@@ -1,0 +1,37 @@
+{"type":"user","message":{"content":"Run the fixture workflow"}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"1","name":"Before","input":{}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"1","content":"ok","is_error":false}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"2","name":"Prepare","input":{}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"2","content":"ok","is_error":false}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"3","name":"FanoutA","input":{}},{"type":"tool_use","id":"4","name":"FanoutB","input":{}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"3","content":"ok","is_error":false},{"type":"tool_result","tool_use_id":"4","content":"ok","is_error":false}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"5","name":"Finish","input":{}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"5","content":"ok","is_error":false}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"6","name":"Verify","input":{}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"6","content":"ok","is_error":false}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"7","name":"Failure","input":{}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"7","content":"ok","is_error":true}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"8","name":"AfterFailure","input":{}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"8","content":"ok","is_error":false}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"9","name":"update_plan","input":{}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"9","content":"ok","is_error":false}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"10","name":"AfterBookkeeping","input":{}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"10","content":"ok","is_error":false}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"11","name":"Bash","input":{"command":"rg example"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"11","content":"exit: 1","is_error":false}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"12","name":"AfterIgnored","input":{}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"12","content":"ok","is_error":false}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"13","name":"Bash","input":{"command":"git status","sandbox_permissions":"require_escalated"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"13","content":"ok","is_error":false}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"14","name":"AfterEscalation","input":{}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"14","content":"ok","is_error":false}]}}
+{"type":"user","message":{"content":"Run the fixture workflow"}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"15","name":"NextTurn","input":{}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"15","content":"ok","is_error":false}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"16","name":"Unresolved","input":{}},{"type":"tool_use","id":"17","name":"UnresolvedTwo","input":{}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"16","content":"ok","is_error":false},{"type":"tool_result","tool_use_id":"17","content":"ok","is_error":false}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"18","name":"BeforeMissing","input":{}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"18","content":"ok","is_error":false}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"19","name":"Pending","input":{}}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"20","name":"AfterPending","input":{}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"20","content":"ok","is_error":false}]}}

@@ -1,0 +1,8 @@
+{"type":"user","sessionId":"synthetic-claude","message":{"content":"run checks"}}
+{"type":"assistant","message":{"id":"a","model":"test","usage":{"input_tokens":100,"cache_read_input_tokens":11000},"content":[{"type":"tool_use","id":"one","name":"Bash","input":{"command":"widget-check --silent PRIVATE_FIXTURE_BODY"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"one","is_error":true,"content":"zsh: command not found: widget-check"}]}}
+{"type":"assistant","message":{"id":"b","model":"test","usage":{"input_tokens":11200,"cache_read_input_tokens":0},"content":[{"type":"tool_use","id":"two","name":"Bash","input":{"command":"widget-check --silent PRIVATE_FIXTURE_BODY"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"two","content":"ok"}]}}
+{"type":"assistant","message":{"id":"warm","model":"test","usage":{"input_tokens":100,"cache_read_input_tokens":11000},"content":[]}}
+{"type":"assistant","message":{"id":"c","model":"test","usage":{"input_tokens":11200,"cache_read_input_tokens":0},"content":[{"type":"tool_use","id":"three","name":"Bash","input":{"command":"widget-check --silent PRIVATE_FIXTURE_BODY"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"three","content":"ok"}]}}

@@ -1,0 +1,11 @@
+{"type":"user","message":{"content":"Run the fixture workflow"}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"1","name":"Inspect","input":{}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"1","content":"ok","is_error":false}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"2","name":"Fetch","input":{}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"2","content":"ok","is_error":false}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"3","name":"Check","input":{}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"3","content":"ok","is_error":false}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"4","name":"Inspect","input":{}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"4","content":"ok","is_error":false}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"5","name":"Fetch","input":{}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"5","content":"ok","is_error":false}]}}

@@ -1,0 +1,3 @@
+{"type":"user","message":{"content":"check"}}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "numerical", "name": "invalid tool", "input": {}}, {"type": "tool_use", "id": "dynamic", "name": "Bash", "input": {"command": "$RUNTIME"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"numerical","is_error":true,"content":"invalid argument"},{"type":"tool_result","tool_use_id":"dynamic","is_error":true,"content":"unknown option"}]}}

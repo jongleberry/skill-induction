@@ -1,0 +1,4 @@
+{"turns":[
+  {"turnNumber":1,"primaryModelId":"example","inputTokens":12000,"cachedReadTokens":10000},
+  {"turnNumber":2,"primaryModelId":"example","inputTokens":12000,"cachedReadTokens":0}
+]}

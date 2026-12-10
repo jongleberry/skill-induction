@@ -1,0 +1,5 @@
+{"type":"user","content":"check status"}
+{"type":"assistant","tool_calls":[{"id":"old","name":"run_terminal_command","arguments":{"command":"git status"}}]}
+{"type":"tool_result","tool_call_id":"old","content":"error"}
+{"type":"assistant","tool_calls":[{"id":"new","name":"run_terminal_command","arguments":{"command":"git status"}}]}
+{"type":"tool_result","tool_call_id":"new","content":"exit: 0"}

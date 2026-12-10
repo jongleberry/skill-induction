@@ -1,0 +1,10 @@
+{"type":"progress"}
+{"type":"user","message":{"content":[{"type":"text","text":"check"}]}}
+{"type":"assistant","message":{"id":"a","model":"test","usage":{"input_tokens":100,"cache_read_input_tokens":10000},"content":[{"type":"tool_use","id":"persist","name":"Bash","input":{"command":"cd /fixtures && TOOL_MODE=example gh --repo sample pr view 1"}}]}}
+{"type":"assistant","message":{"id":"a","model":"test","usage":{"input_tokens":100,"cache_read_input_tokens":10000},"content":[{"type":"tool_use","id":"persist","name":"Bash","input":{"command":"cd /fixtures && TOOL_MODE=example gh --repo sample pr view 1"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"persist","content":[{"type":"text","text":"Operation not permitted"}]}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"generic","name":"Bash","input":{"command":"gh pr view 2"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"generic","content":"Process exited with code 2"}]}}
+
+invalid JSON line
+{"type":

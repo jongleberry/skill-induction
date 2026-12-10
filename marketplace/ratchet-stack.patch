@@ -1,0 +1,54 @@
+--- a/.claude-plugin/marketplace.json
++++ b/.claude-plugin/marketplace.json
+@@ -141,6 +141,18 @@
+       },
+       "category": "productivity",
+       "homepage": "https://github.com/jongleberry/supervisor"
++    },
++    {
++      "name": "skill-induction",
++      "source": {
++        "source": "git-subdir",
++        "url": "https://github.com/jongleberry/skill-induction.git",
++        "path": "plugins/skill-induction",
++        "ref": "main"
++      },
++      "description": "Find recurring retries, failures, and token waste in local agent transcripts.",
++      "category": "productivity",
++      "homepage": "https://github.com/jongleberry/skill-induction"
+     }
+   ]
+ }
+--- a/.agents/plugins/marketplace.json
++++ b/.agents/plugins/marketplace.json
+@@ -189,6 +189,20 @@
+         "authentication": "ON_USE"
+       },
+       "category": "Productivity"
++    },
++    {
++      "name": "skill-induction",
++      "source": {
++        "source": "git-subdir",
++        "url": "https://github.com/jongleberry/skill-induction.git",
++        "path": "plugins/skill-induction",
++        "ref": "main"
++      },
++      "policy": {
++        "installation": "AVAILABLE",
++        "authentication": "ON_USE"
++      },
++      "category": "Productivity"
+     }
+   ]
+ }
+--- a/README.md
++++ b/README.md
+@@ -21,6 +21,7 @@
+ | [agent-learnings](https://github.com/jongleberry/agent-learnings)                                      | MCP server + CLI + service           | Saves the gotchas agents hit, scoped by repository path and branch, so the next agent finds them before it hits them.                                                                                 |
+ | [agent-journaling](https://github.com/jongleberry/agent-blackboard/tree/main/plugins/agent-journaling) | Skills                               | Tells an agent when to journal friction to `agent-blackboard` (CI failures, unclear failures, setup, ambiguity, corrections) and what to write.                                                       |
+ | [service-status](https://github.com/jongleberry/service-status)                                        | Skill + hooks                        | Tells an agent when a failure is a third-party outage and not its bug.                                                                                                                                |
++| [skill-induction](https://github.com/jongleberry/skill-induction) | Finds recurring retries, failures, and token waste in local agent transcripts. |
+ 
+ The four `ratchet-*` plugins are generic skills and live in this repository; their skills are
+ listed [below](#skills). Each other plugin lives in its own repository, and the marketplace points

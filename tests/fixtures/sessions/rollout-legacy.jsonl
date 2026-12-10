@@ -1,0 +1,11 @@
+{"type":"turn_context","payload":{"model":"legacy"}}
+{"type":"event_msg","payload":{"type":"user_message"}}
+{"type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":12000,"cached_input_tokens":10000},"total_token_usage":{"input_tokens":12000}}}}
+{"type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":12000,"cached_input_tokens":10000},"total_token_usage":{"input_tokens":12000}}}}
+{"type":"response_item","payload":{"type":"custom_tool_call","name":"functions.wait","call_id":"old-one","input":"{\"cell_id\":\"synthetic\"}"}}
+{"type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"old-one","output":{"exit_code":1,"content":[{"type":"text","text":"unknown option --example"}]}}}
+{"type":"event_msg","payload":{"type":"error","codex_error_info":"stream_error"}}
+{"type":"event_msg","payload":{"type":"error","codex_error_info":"other"}}
+{"type":"event_msg","payload":{"type":"turn_aborted"}}
+{"type":"turn_context","payload":{}}
+{"type":"event_msg","payload":{"type":"token_count","info":{}}}

@@ -1,0 +1,9 @@
+{"type":"user","message":{"content":"Run the fixture workflow"}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"unlogged","content":"previous result"}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"1","name":"Grep","input":{}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"1","content":"ok","is_error":false}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"1","content":"ok","is_error":false}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"2","name":"Read","input":{}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"2","content":"ok","is_error":false}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"3","name":"Bash","input":{"command":"cargo check"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"3","content":"ok","is_error":false}]}}

@@ -1,0 +1,19 @@
+[package]
+name = "skill-induction"
+version = "0.1.0"
+edition = "2024"
+description = "Find recurring friction in local agent transcripts"
+license = "MIT"
+repository = "https://github.com/jongleberry/skill-induction"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+prost = "0.14"
+rayon = "1"
+regex = "1"
+rusqlite = { version = "0.39", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+walkdir = "2"

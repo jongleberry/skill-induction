@@ -1,0 +1,4 @@
+{"type":"user","content":[{"type":"text","text":"run checks"}],"prompt_index":1}
+{"type":"user","content":[],"synthetic_reason":"continuation"}
+{"type":"assistant","tool_calls":[{"id":"g1","name":"run_terminal_command","arguments":"{\"command\":\"cargo check\"}"}]}
+{"type":"tool_result","tool_call_id":"g1","content":"unknown option --example"}

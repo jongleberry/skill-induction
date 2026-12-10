@@ -1,0 +1,8 @@
+{"type":"event_msg","payload":{"type":"task_started"}}
+{"type":"response_item","payload":{"type":"function_call","name":"Grep","call_id":"a","arguments":{"path":"/example/a","limit":10}}}
+{"type":"response_item","payload":{"type":"function_call_output","call_id":"a","output":{"is_error":true,"content":[{"text":"invalid parameter"}]}}}
+{"type":"response_item","payload":{"type":"function_call","name":"Grep","call_id":"b","arguments":{"path":"/example/a","limit":11}}}
+{"type":"response_item","payload":{"type":"function_call_output","call_id":"b","output":{"is_error":true,"content":[{"text":"invalid parameter"}]}}}
+{"type":"response_item","payload":{"type":"function_call","name":"Grep","call_id":"c","arguments":{"path":"/example/b","limit":12}}}
+{"type":"response_item","payload":{"type":"function_call_output","call_id":"c","output":"match"}}
+{"type":"event_msg","payload":{"type":"task_complete"}}

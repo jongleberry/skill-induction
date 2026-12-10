@@ -1,0 +1,6 @@
+{"type":"tool_completed","tool_call_id":"g1","outcome":"error"}
+{"type":"turn_ended","outcome":"error"}
+{"type":"phase_changed","phase":"synthetic_phase"}
+{"type":"tool_completed","outcome":"error"}
+
+malformed event

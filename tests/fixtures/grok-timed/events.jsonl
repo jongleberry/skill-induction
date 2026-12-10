@@ -1,0 +1,2 @@
+{"type":"tool_completed","tool_call_id":"old","outcome":"error","duration_ms":480}
+{"type":"tool_completed","tool_call_id":"new","outcome":"success","duration_ms":215}

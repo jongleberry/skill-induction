@@ -1,0 +1,14 @@
+{"type":"session_meta","payload":{"id":"synthetic-codex"}}
+{"type":"event_msg","payload":{"type":"task_started","turn_id":"first"}}
+{"type":"event_msg","payload":{"type":"user_message"}}
+{"type":"token_usage_record","payload":{"response_id":"r1","model":"test","usage":{"input_tokens":12000,"cached_input_tokens":10000}}}
+{"type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":12000,"cached_input_tokens":10000},"total_token_usage":{"input_tokens":12000}}}}
+{"type":"response_item","payload":{"type":"function_call","name":"exec_command","call_id":"a","arguments":"{\"cmd\":\"git -C /path status\",\"sandbox_permissions\":\"require_escalated\"}"}}
+{"type":"response_item","payload":{"type":"function_call_output","call_id":"a","output":"Process exited with code 0"}}
+{"type":"response_item","payload":{"type":"function_call","name":"exec_command","call_id":"c","arguments":"{\"cmd\":\"git diff\",\"sandbox_permissions\":\"require_escalated\"}"}}
+{"type":"response_item","payload":{"type":"function_call_output","call_id":"c","output":"Process exited with code 0"}}
+{"type":"event_msg","payload":{"type":"task_complete","turn_id":"first"}}
+{"type":"event_msg","payload":{"type":"task_started","turn_id":"second"}}
+{"type":"response_item","payload":{"type":"function_call","name":"exec_command","call_id":"b","arguments":"{\"cmd\":\"rg foo\"}"}}
+{"type":"response_item","payload":{"type":"function_call_output","call_id":"b","output":"Process exited with code 1"}}
+{"type":"event_msg","payload":{"type":"task_complete","turn_id":"second"}}

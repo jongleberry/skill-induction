@@ -1,0 +1,10 @@
+{
+  "schema_version": "example",
+  "session_id": "devin-export",
+  "steps": [
+    {"step_id": 5, "source": "user", "message": "run checks"},
+    {"step_id": 7, "source": "agent",
+     "tool_calls": [{"tool_call_id": "d1", "function_name": "exec", "arguments": {"command":"run-widget"}}],
+     "observation": {"results": [{"source_call_id": "d1", "content": "exit: 127"}]}}
+  ]
+}

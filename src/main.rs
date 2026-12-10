@@ -1,0 +1,138 @@
+mod analyze;
+mod attribution;
+mod dataflow;
+mod json;
+mod model;
+mod report;
+mod scan;
+mod similar;
+mod sqlite;
+
+use anyhow::{Context, Result, bail};
+use clap::{Parser, ValueEnum};
+use model::Harness;
+use scan::{Discovery, State};
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+
+#[derive(Clone, Copy, ValueEnum)]
+enum Agent {
+    Claude,
+    Codex,
+    Grok,
+    Agy,
+    Devin,
+}
+
+impl From<Agent> for Harness {
+    fn from(value: Agent) -> Self {
+        match value {
+            Agent::Claude => Self::Claude,
+            Agent::Codex => Self::Codex,
+            Agent::Grok => Self::Grok,
+            Agent::Agy => Self::Agy,
+            Agent::Devin => Self::Devin,
+        }
+    }
+}
+
+#[derive(Parser)]
+#[command(version, about)]
+struct Cli {
+    /// File or directory to scan. Repeat to scan multiple paths.
+    #[arg(long)]
+    input: Vec<PathBuf>,
+    /// Limit discovery to this agent or identify an explicit input's format.
+    #[arg(long, value_enum)]
+    harness: Option<Agent>,
+    /// Load and atomically update a local checkpoint of source cursors and summaries.
+    #[arg(long)]
+    state: Option<PathBuf>,
+    /// Write the JSON summary to this file instead of standard output.
+    #[arg(long)]
+    report: Option<PathBuf>,
+    /// Include files or sidecars modified at or after this Unix timestamp in seconds.
+    #[arg(long, default_value_t = 0)]
+    modified_since: u64,
+    /// Maximum number of patterns in the report.
+    #[arg(long, default_value_t = 24)]
+    limit: usize,
+    /// Include low-support findings and all variants of closed tool chains.
+    #[arg(long)]
+    all: bool,
+    /// Label the source machine on reports collected over SSH.
+    #[arg(long)]
+    host: Option<String>,
+    /// Override automatic parallel worker sizing.
+    #[arg(long)]
+    jobs: Option<std::num::NonZeroUsize>,
+}
+
+fn output_path(path: &Path) -> Result<PathBuf> {
+    let parent = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let name = path.file_name().context("output requires a file name")?;
+    Ok(parent
+        .canonicalize()
+        .unwrap_or_else(|_| parent.to_owned())
+        .join(name))
+}
+
+fn run(cli: Cli) -> Result<()> {
+    let discovery = Discovery::discover(&cli.input, cli.harness.map(Into::into))?;
+    let state = cli.state.as_deref().map(output_path).transpose()?;
+    let report = cli.report.as_deref().map(output_path).transpose()?;
+    if state.is_some() && state == report {
+        bail!("--state and --report require different files");
+    }
+    for path in state.iter().chain(report.iter()) {
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default();
+        if discovery.inputs.contains_key(path)
+            || matches!(name, "events.jsonl" | "usage.json")
+            || name.ends_with(".db-wal")
+            || name.ends_with(".db-shm")
+        {
+            bail!("choose an output path outside transcript files and their sidecars");
+        }
+    }
+    let previous = state
+        .as_deref()
+        .map(State::load)
+        .transpose()?
+        .unwrap_or_default();
+    let scan = || scan::scan(discovery, previous, cli.modified_since);
+    let (entries, issues) = match cli.jobs {
+        Some(jobs) => rayon::ThreadPoolBuilder::new()
+            .num_threads(jobs.get())
+            .build()?
+            .install(scan),
+        None => scan(),
+    };
+    let summary = report::build(&entries, issues, cli.host, cli.limit, cli.all);
+    if let Some(path) = report {
+        scan::write_json(&path, &summary).with_context(|| format!("write {}", path.display()))?;
+    } else {
+        let mut stdout = io::stdout().lock();
+        serde_json::to_writer(&mut stdout, &summary)?;
+        stdout.write_all(b"\n")?;
+    }
+    if let Some(path) = state {
+        State::store(&path, entries).with_context(|| format!("write {}", path.display()))?;
+    }
+    Ok(())
+}
+
+fn main() -> std::process::ExitCode {
+    match run(Cli::parse()) {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("skill-induction: {error:#}");
+            std::process::ExitCode::FAILURE
+        }
+    }
+}

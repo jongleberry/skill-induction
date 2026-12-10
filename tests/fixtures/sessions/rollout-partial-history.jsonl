@@ -1,0 +1,2 @@
+{"type":"response_item","payload":{"type":"function_call","name":"exec_command","call_id":"first","arguments":{"cmd":"cargo test"}}}
+{"type":"response_item","payload":{"type":"function_call_output","call_id":"first","output":"Process exited with code 127"}}
