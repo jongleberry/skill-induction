@@ -74,3 +74,5 @@ cargo test --locked
 ~/machines/agents/coverage-lock.sh cargo llvm-cov --locked --fail-under-lines 100 --fail-under-functions 100
 claude plugin validate --strict plugins/skill-induction
 ```
+
+The skill's eval suite lives in [`plugins/skill-induction/evals`](plugins/skill-induction/evals/README.md). Run it with `pnpm install` and then `pnpm exec evals`. It needs a Claude Code sign-in and costs a few dollars a run.
