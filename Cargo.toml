@@ -5,6 +5,7 @@ edition = "2024"
 description = "Find recurring friction in local agent transcripts"
 license = "MIT"
 repository = "https://github.com/jongleberry/skill-induction"
+include = ["/src/**/*.rs", "/LICENSE"]
 
 [dependencies]
 anyhow = "1"

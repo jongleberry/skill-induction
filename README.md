@@ -4,10 +4,10 @@ Skill induction scans local agent transcripts and reports repeated tool workflow
 
 ## Run the analyzer
 
-From a checkout with stable Rust installed, run these commands.
+Install the analyzer from crates.io with stable Rust, or with `cargo install --path . --locked` from a checkout.
 
 ```sh
-cargo install --path . --locked
+cargo install skill-induction --locked
 skill-induction
 ```
 
@@ -64,6 +64,10 @@ claude plugin install skill-induction@ratchet-stack
 codex plugin marketplace add jongleberry/ratchet-stack --ref main
 codex plugin add skill-induction@ratchet-stack
 ```
+
+## Release
+
+Run the Release workflow from the Actions tab and choose a `patch`, `minor`, or `major` bump. It commits the new version to `main` with a `vX.Y.Z` tag, runs the checks, publishes the crate to crates.io, and creates the GitHub release. It needs the `RELEASE_TOKEN` and `CARGO_REGISTRY_TOKEN` secrets. If a run fails after tagging, rerun it with `resume_version` set to that version to publish the existing tag without another bump. The crate holds only the Rust sources, `README.md`, and `LICENSE`.
 
 ## Verify locally
 
