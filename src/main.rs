@@ -88,10 +88,6 @@ fn output_path(path: &Path) -> Result<PathBuf> {
 
 fn run(cli: Cli) -> Result<()> {
     let mut discovery = Discovery::discover(&cli.input, cli.harness.map(Into::into))?;
-    discovery.inputs.retain(|path, _| {
-        let path = path.to_string_lossy();
-        !cli.exclude.iter().any(|text| path.contains(text.as_str()))
-    });
     let state = cli.state.as_deref().map(output_path).transpose()?;
     let report = cli.report.as_deref().map(output_path).transpose()?;
     if state.is_some() && state == report {
@@ -110,6 +106,11 @@ fn run(cli: Cli) -> Result<()> {
             bail!("choose an output path outside transcript files and their sidecars");
         }
     }
+    // Exclude only after the output guard, so an excluded transcript is still protected.
+    discovery.inputs.retain(|path, _| {
+        let path = path.to_string_lossy();
+        !cli.exclude.iter().any(|text| path.contains(text.as_str()))
+    });
     let previous = state
         .as_deref()
         .map(State::load)

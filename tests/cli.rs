@@ -1130,6 +1130,24 @@ fn temporary_sessions_are_counted_and_can_be_left_out() {
         "eval-",
     ]);
     assert_eq!(report["coverage"]["claude"]["files"], 1);
+
+    // An excluded transcript is still protected from being overwritten by the report.
+    let excluded = dir.path().join("eval-a.jsonl");
+    let before = fs::read(&excluded).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_skill-induction"))
+        .args([
+            "--input",
+            input,
+            "--harness",
+            "claude",
+            "--exclude",
+            "eval-a",
+        ])
+        .args(["--report", excluded.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(fs::read(&excluded).unwrap(), before);
 }
 
 #[test]

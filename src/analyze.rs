@@ -9,8 +9,11 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 static EXIT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?im)^(?:process exited with code|exit(?:[_ ]code)?\s*:|exit code)\s*(-?\d+)")
-        .unwrap()
+    // Claude Code puts a bare "Exit code N" only on the first line; later lines are command output.
+    Regex::new(
+        r"(?im)^(?:process exited with code|exit(?:[_ ]code)?\s*:)\s*(-?\d+)|\Aexit code\s+(-?\d+)",
+    )
+    .unwrap()
 });
 static MISSING: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?im)^(?:(?:[^\n]{0,100}: )?command not found: |[^\n]{1,120}: (?:command not found|not found)$)").unwrap()
@@ -281,8 +284,8 @@ fn operation(name: &str, args: &Value) -> (String, bool, bool) {
 }
 
 fn exit_code(text: &str) -> Option<i32> {
-    EXIT.captures(text)
-        .and_then(|capture| capture[1].parse::<i32>().ok())
+    let capture = EXIT.captures(text)?;
+    capture.get(1).or(capture.get(2))?.as_str().parse().ok()
 }
 
 fn classify(text: &str, failed: bool, shell: bool, search: bool) -> Outcome {

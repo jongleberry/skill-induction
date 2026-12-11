@@ -225,3 +225,11 @@ fn only_temporary_directories_mark_a_session() {
     a.identify("", "/home/dev/project", "");
     assert!(!a.finish("sample".into()).temporary);
 }
+
+#[test]
+fn exit_code_lines_inside_command_output_are_not_the_status() {
+    assert_eq!(exit_code("Exit code 2\nboom"), Some(2));
+    assert_eq!(exit_code("build log\nExit code 2\nretrying"), None);
+    assert_eq!(exit_code("output\nProcess exited with code 3"), Some(3));
+    assert!(classify("job.log:\nExit code 2", false, true, false) == Outcome::Success);
+}
