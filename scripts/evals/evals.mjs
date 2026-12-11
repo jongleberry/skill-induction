@@ -10,7 +10,7 @@
 // run flags: --case <glob>, --runs <n>, --ablation <with-without|none>, --model <m>,
 // --judge-model <m>, --concurrency <n>, --max-cost-usd <usd>. Sonnet is the agent and Opus the judge.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -132,7 +132,9 @@ const passed = (run) => {
 function summary(path = LATEST) {
   if (!existsSync(path)) fail(`No results file at ${relative(ROOT, path)}: run \`pnpm exec evals\` first.`);
   const data = JSON.parse(readFileSync(path, "utf8"));
-  const commit = spawnSync("git", ["-C", ROOT, "rev-parse", "--short", "HEAD"], { encoding: "utf8" }).stdout.trim();
+  // `run` records the revision it ran beside the results; a file without one is not attributed.
+  const stamp = `${path}.commit`;
+  const commit = existsSync(stamp) ? readFileSync(stamp, "utf8").trim() : "unknown";
   const rows = readRows();
   for (const result of data.cases) {
     const name = basename(result.dir ?? result.name);
@@ -246,6 +248,13 @@ function check() {
   console.log(`${names.length} cases, cases.csv and README.md agree.`);
 }
 
+// The commit the run measures, marked when the plugin or runner differs from it.
+function revision() {
+  const git = (...args) => spawnSync("git", ["-C", ROOT, ...args], { encoding: "utf8" }).stdout.trim();
+  const dirty = git("status", "--porcelain", "--", "plugins/skill-induction", "scripts/evals");
+  return `${git("rev-parse", "--short", "HEAD")}${dirty ? "+uncommitted" : ""}`;
+}
+
 function run(args) {
   const flags = {
     model: "sonnet",
@@ -269,6 +278,9 @@ function run(args) {
   const build = spawnSync("cargo", ["build", "--release", "--locked", "--manifest-path", join(ROOT, "Cargo.toml")], { stdio: "inherit" });
   if (build.status !== 0) fail("cargo build failed");
   mkdirSync(dirname(LATEST), { recursive: true });
+  // A run that fails to start must not leave an older results file to be recorded as this one.
+  rmSync(LATEST, { force: true });
+  writeFileSync(`${LATEST}.commit`, `${revision()}\n`);
   const env = { ...process.env, PATH: `${join(ROOT, "target/release")}:${process.env.PATH}` };
   const evalArgs = [
     "plugin", "eval", PLUGIN,

@@ -2,6 +2,18 @@
 
 Newest first.
 
+## 2026-12-11: review fixes, not re-measured
+
+- `SKILL.md`: the temporary-sessions sentence now asks the agent to open a pointed session and
+  exclude it only if it is an eval or scratch run, since a temporary working directory alone does
+  not prove that. The ranked-noise case's scratch sessions are eval runs either way; the change is
+  not re-measured.
+- Runner: `pnpm exec evals` deletes the previous results file before a run, so a failed launch no
+  longer records old results, and stamps each run with its commit (`+uncommitted` when the plugin
+  or runner differs from it). `summary` on a file without a stamp records the commit as
+  `unknown`. Earlier rows were relabelled `fb3d5c9+uncommitted`, which is what they measured.
+- `evals check` counts only non-indicator graders as an outcome grader.
+
 ## 2026-12-11: noise rule in SKILL.md, analyzer report schema 4
 
 - Commit `fb3d5c9` plus the uncommitted branch `skill-noise-rules`. Claude Code 2.1.345. Agent
