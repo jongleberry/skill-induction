@@ -251,7 +251,11 @@ function check() {
 // The commit the run measures, marked when the plugin or runner differs from it.
 function revision() {
   const git = (...args) => spawnSync("git", ["-C", ROOT, ...args], { encoding: "utf8" }).stdout.trim();
-  const dirty = git("status", "--porcelain", "--", "plugins/skill-induction", "scripts/evals");
+  // The run records it writes (cases.csv, README.md, HISTORY.md) are outputs, not inputs.
+  const records = ["cases.csv", "README.md", "HISTORY.md"].map(
+    (file) => `:(exclude)${relative(ROOT, join(SUITE, file))}`,
+  );
+  const dirty = git("status", "--porcelain", "--", "plugins/skill-induction", "scripts/evals", ...records);
   return `${git("rev-parse", "--short", "HEAD")}${dirty ? "+uncommitted" : ""}`;
 }
 
