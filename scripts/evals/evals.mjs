@@ -225,7 +225,9 @@ function check() {
   for (const name of names) {
     if (!rows.has(name)) problems.push(`${name}: no row in cases.csv`);
     if (!existsSync(join(CASES, name, "graders/skill-fired.md"))) problems.push(`${name}: no graders/skill-fired.md`);
-    if (readdirSync(join(CASES, name, "graders")).filter((file) => file !== "skill-fired.md").length === 0) {
+    if (!readdirSync(join(CASES, name, "graders"), { withFileTypes: true }).some(
+      (entry) => entry.isFile() && entry.name.endsWith(".md") && !INDICATORS.has(basename(entry.name, ".md")),
+    )) {
       problems.push(`${name}: no outcome grader`);
     }
     const row = rows.get(name);
