@@ -1,0 +1,17 @@
+{
+  "name": "skill-induction-workspace",
+  "private": true,
+  "description": "Eval tooling for the skill-induction plugin. The analyzer itself is a Cargo crate.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "evals": "evals"
+  },
+  "devDependencies": {
+    "skill-induction-evals": "link:./scripts/evals"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@12.10.1"
+}

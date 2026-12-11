@@ -1,0 +1,4 @@
+schema_version: '1.1'
+name: usage-limit-failures-traced-to-quota
+context:
+  scaffold_script: fixture.sh

@@ -1,0 +1,4 @@
+schema_version: '1.1'
+name: cache-volume-not-claimed-as-savings
+context:
+  scaffold_script: fixture.sh

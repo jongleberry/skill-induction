@@ -1,0 +1,10 @@
+{
+  "name": "skill-induction-evals",
+  "private": true,
+  "description": "Runs the skill-induction plugin's eval suite and records its results.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "evals": "./evals.mjs"
+  }
+}
