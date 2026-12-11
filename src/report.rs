@@ -21,6 +21,7 @@ struct Aggregate {
     attempts: u64,
     uncached_input_tokens: u64,
     sessions: u64,
+    temporary_sessions: u64,
     harnesses: BTreeSet<Harness>,
     models_by_harness: BTreeMap<Harness, ModelCounts>,
     repositories: BTreeSet<String>,
@@ -142,6 +143,8 @@ struct Finding {
     score: u64,
     occurrences: u64,
     sessions: u64,
+    #[serde(skip_serializing_if = "is_zero")]
+    temporary_sessions: u64,
     attempts: u64,
     uncached_input_tokens: u64,
     harnesses: BTreeSet<Harness>,
@@ -155,6 +158,10 @@ struct Finding {
     activity: Vec<Breakdown>,
     #[serde(skip_serializing_if = "Option::is_none")]
     recovery: Option<Impact>,
+}
+
+fn is_zero(value: &u64) -> bool {
+    *value == 0
 }
 
 #[derive(Serialize)]
@@ -175,6 +182,7 @@ pub fn build(
     host: Option<String>,
     limit: usize,
     all: bool,
+    exclude_temporary: bool,
 ) -> Report {
     let mut coverage = BTreeMap::<Harness, Coverage>::new();
     let mut aggregate = BTreeMap::<Pattern, Aggregate>::new();
@@ -197,8 +205,9 @@ pub fn build(
             if harness == Harness::Devin && !devin_ids.insert(&session.id) {
                 continue;
             }
-            if session.turns + session.calls + session.usage_records == 0
-                && session.patterns.is_empty()
+            if (session.turns + session.calls + session.usage_records == 0
+                && session.patterns.is_empty())
+                || (exclude_temporary && session.temporary)
             {
                 continue;
             }
@@ -215,6 +224,7 @@ pub fn build(
                     };
                     let finding = aggregate.entry(group).or_default();
                     finding.sessions += u64::from(!sandbox_seen);
+                    finding.temporary_sessions += u64::from(!sandbox_seen && session.temporary);
                     sandbox_seen = true;
                     let example = finding.add(evidence, path, &session.id, harness);
                     let name = pattern
@@ -231,6 +241,7 @@ pub fn build(
                 } else {
                     let finding = aggregate.entry(pattern.clone()).or_default();
                     finding.sessions += 1;
+                    finding.temporary_sessions += u64::from(session.temporary);
                     finding.add(evidence, path, &session.id, harness);
                     if pattern.kind.measures_recovery() {
                         finding.recovery.add(evidence);
@@ -289,6 +300,7 @@ pub fn build(
                 score,
                 occurrences: finding.occurrences,
                 sessions: finding.sessions,
+                temporary_sessions: finding.temporary_sessions,
                 attempts: finding.attempts,
                 uncached_input_tokens: finding.uncached_input_tokens,
                 harnesses: finding.harnesses,
@@ -329,7 +341,7 @@ pub fn build(
     }
     findings.truncate(limit);
     Report {
-        schema_version: 3,
+        schema_version: 4,
         host,
         coverage,
         skipped_sources: issues.len(),

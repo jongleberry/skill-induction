@@ -97,7 +97,8 @@ pub fn transcript(path: &Path, harness: JsonFormat) -> Result<(Vec<Session>, u64
         let events = path.with_file_name("events.jsonl");
         let events_result = json_lines(&events, |row, line| match string(&row, "type") {
             "turn_ended" if matches!(string(&row, "outcome"), "error" | "failed") => {
-                analysis.turn_failure(&Location::GrokEvent { line });
+                // Grok's turn_ended event records no message, so its cause is unknown.
+                analysis.turn_failure(&Location::GrokEvent { line }, "");
             }
             "tool_completed" => {
                 if let Some(id) = row["tool_call_id"].as_str() {
@@ -215,7 +216,7 @@ fn claude(analysis: &mut Analysis, row: &Value, location: &Location) {
                 true,
             );
             if row["isApiErrorMessage"] == true {
-                analysis.turn_failure(location);
+                analysis.turn_failure(location, &text(content));
             }
         }
         _ => {}
@@ -279,7 +280,7 @@ fn codex(
             ) =>
         {
             // The event error variant is terminal. Stream reconnect notices use stream_error.
-            analysis.turn_failure(location);
+            analysis.turn_failure(location, string(payload, "message"));
         }
         ("event_msg", "token_count") if !state.modern => {
             let info = &payload["info"];
