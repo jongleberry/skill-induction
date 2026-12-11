@@ -211,7 +211,9 @@ pub fn agy(path: &Path) -> Result<(Vec<Session>, u64)> {
                 analysis.result(&tool.id, &output, failed);
             }
         } else if failed && step_type == 15 {
-            analysis.turn_failure(&location);
+            let errors = row.get_ref(5)?.as_blob_or_null()?.unwrap_or_default();
+            let error = AgyError::decode(errors).unwrap_or_default().message;
+            analysis.turn_failure(&location, &error);
         }
     }
     let id = path

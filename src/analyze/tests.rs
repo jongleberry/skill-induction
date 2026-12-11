@@ -152,3 +152,84 @@ fn parallel_calls_cannot_correct_a_failure_they_have_not_observed() {
             .any(|pattern| pattern.kind == Kind::Retry)
     );
 }
+
+#[test]
+fn labels_package_runner_calls_by_the_tool_they_run() {
+    let label = |command: &str| operation("Bash", &json!({ "command": command })).0;
+    assert_eq!(label("pnpm exec gh pr view 2"), "gh pr view");
+    assert_eq!(
+        label("npx --yes pr-shepherd https://x/pull/1"),
+        "pr-shepherd"
+    );
+    assert_eq!(label("uv run ./bin/pytest -q"), "pytest");
+    assert_eq!(label("bunx tsc"), "tsc");
+    // A script run and a runner with no tool keep the runner's own label.
+    assert_eq!(label("pnpm run test"), "pnpm run");
+    assert_eq!(label("pnpm exec"), "pnpm");
+    assert_eq!(label("npx ${TOOL}"), "npx");
+}
+
+#[test]
+fn separates_harness_stops_and_status_exits_from_agent_failures() {
+    let mut a = Analysis::default();
+    let loc = Location::Line { line: 1 };
+    a.identify("", "/tmp/eval-run/work", "");
+    a.user();
+    a.call("watch", "Bash", &json!({"command": "pr-shepherd 1"}), &loc);
+    a.result("watch", "Exit code 12\n# PR #1 [TRIAGE]", true);
+    a.call("again", "Bash", &json!({"command": "pr-shepherd 1"}), &loc);
+    a.result("again", "# PR #1 [MERGED]", false);
+    a.call(
+        "fetch",
+        "Bash",
+        &json!({"command": "git fetch origin"}),
+        &loc,
+    );
+    a.result(
+        "fetch",
+        "Exit code 128\nHost key verification failed.",
+        true,
+    );
+    a.turn_failure(&loc, "You've hit your 5-hour limit · resets 5pm");
+    a.turn_failure(&loc, "Internal server error");
+    let session = a.finish("sample".into());
+    assert!(session.temporary);
+    let kinds: Vec<_> = session
+        .patterns
+        .keys()
+        .map(|pattern| (pattern.kind.clone(), pattern.operations.clone()))
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            (Kind::Sandbox, vec!["git fetch".to_owned()]),
+            (
+                Kind::ToolFailure,
+                vec!["pr-shepherd".to_owned(), "exit 12".to_owned()]
+            ),
+            (Kind::TurnFailure, vec![]),
+            (Kind::HarnessStop, vec![]),
+            (
+                Kind::Retry,
+                vec!["pr-shepherd".to_owned(), "exit 12".to_owned()]
+            ),
+        ]
+    );
+}
+
+#[test]
+fn only_temporary_directories_mark_a_session() {
+    assert!(temporary("/private/var/folders/x/T/run"));
+    assert!(!temporary("/home/dev/project"));
+    let mut a = Analysis::default();
+    a.identify("", "/home/dev/project", "");
+    assert!(!a.finish("sample".into()).temporary);
+}
+
+#[test]
+fn exit_code_lines_inside_command_output_are_not_the_status() {
+    assert_eq!(exit_code("Exit code 2\nboom"), Some(2));
+    assert_eq!(exit_code("build log\nExit code 2\nretrying"), None);
+    assert_eq!(exit_code("output\nProcess exited with code 3"), Some(3));
+    assert!(classify("job.log:\nExit code 2", false, true, false) == Outcome::Success);
+}

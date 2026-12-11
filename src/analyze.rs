@@ -9,7 +9,11 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 static EXIT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?im)^(?:process exited with code|exit(?:[_ ]code)?\s*:)\s*(-?\d+)").unwrap()
+    // Claude Code puts a bare "Exit code N" only on the first line; later lines are command output.
+    Regex::new(
+        r"(?im)^(?:process exited with code|exit(?:[_ ]code)?\s*:)\s*(-?\d+)|\Aexit code\s+(-?\d+)",
+    )
+    .unwrap()
 });
 static MISSING: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?im)^(?:(?:[^\n]{0,100}: )?command not found: |[^\n]{1,120}: (?:command not found|not found)$)").unwrap()
@@ -21,7 +25,12 @@ static MISSING_INPUT: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?im)^(?:[^\n]{0,100}: )?(?:file does not exist|no such file or directory|file not found)\b").unwrap()
 });
 static SANDBOX: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?im)^(?:[^\n]{0,140}: )?(?:sandbox(?: restriction| denied| prevents| violation)|permission denied|operation not permitted|read-only file system|exec command rejected|approval (?:denied|required|rejected))\b").unwrap()
+    Regex::new(r"(?im)^(?:[^\n]{0,140}: )?(?:sandbox(?: restriction| denied| prevents| violation)|permission denied|operation not permitted|read-only file system|exec command rejected|approval (?:denied|required|rejected)|host key verification failed)\b").unwrap()
+});
+
+// Messages a harness shows when it stops a turn for quota or sign-in, not for anything the agent did.
+static HARNESS_STOP: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b(?:hit your [\w-]+ limit|usage limit|rate limit|quota (?:exceeded|exhausted)|credit balance is too low|login expired|please run /login|not logged in)\b").unwrap()
 });
 
 #[derive(PartialEq)]
@@ -48,6 +57,7 @@ struct Call {
     produced: Option<Resource>,
     dependency: Option<Producer>,
     elapsed_ms: Option<u64>,
+    exit_code: Option<i32>,
 }
 
 impl Call {
@@ -120,6 +130,32 @@ pub fn command(args: &Value) -> Option<&str> {
     .find_map(|key| args[key].as_str())
 }
 
+// A non-zero exit can be a tool's status report, so keep each plain failure's code apart.
+fn failure_operations(call: &Call) -> Vec<String> {
+    let mut operations = vec![call.operation.clone()];
+    if call.outcome == Outcome::Failure(Kind::ToolFailure)
+        && let Some(code) = call.exit_code
+    {
+        operations.push(format!("exit {code}"));
+    }
+    operations
+}
+
+fn temporary(cwd: &str) -> bool {
+    [
+        "/tmp/",
+        "/private/tmp/",
+        "/var/folders/",
+        "/private/var/folders/",
+    ]
+    .iter()
+    .any(|prefix| cwd.starts_with(prefix))
+}
+
+fn base_name(word: &str) -> &str {
+    word.rsplit('/').next().unwrap_or_default()
+}
+
 fn operation(name: &str, args: &Value) -> (String, bool, bool) {
     let Some(command) = command(args).filter(|_| {
         matches!(
@@ -151,12 +187,22 @@ fn operation(name: &str, args: &Value) -> (String, bool, bool) {
     let mut words = command
         .split_whitespace()
         .skip_while(|word| word.contains('=') && !word.starts_with('-'));
-    let executable = words
-        .next()
-        .unwrap_or_default()
-        .rsplit('/')
-        .next()
-        .unwrap_or_default();
+    let mut executable = base_name(words.next().unwrap_or_default());
+    // Label a package-runner call by the tool it runs: `pnpm exec gh` is a `gh` call.
+    let mut runner = words.clone();
+    let runs_tool = match executable {
+        "npx" | "bunx" => true,
+        "pnpm" | "npm" | "yarn" | "bun" => matches!(runner.next(), Some("exec" | "dlx" | "x")),
+        "uv" => runner.next() == Some("run"),
+        _ => false,
+    };
+    if runs_tool
+        && let Some(tool) = runner.by_ref().find(|word| !word.starts_with('-'))
+        && identifier(base_name(tool))
+    {
+        executable = base_name(tool);
+        words = runner;
+    }
     if !identifier(executable) {
         return ("shell".into(), true, false);
     }
@@ -237,10 +283,13 @@ fn operation(name: &str, args: &Value) -> (String, bool, bool) {
     )
 }
 
+fn exit_code(text: &str) -> Option<i32> {
+    let capture = EXIT.captures(text)?;
+    capture.get(1).or(capture.get(2))?.as_str().parse().ok()
+}
+
 fn classify(text: &str, failed: bool, shell: bool, search: bool) -> Outcome {
-    let code = EXIT
-        .captures(text)
-        .and_then(|capture| capture[1].parse::<i32>().ok());
+    let code = exit_code(text);
     if code == Some(0) && !failed {
         return Outcome::Success;
     }
@@ -275,6 +324,7 @@ impl Analysis {
         self.context.set_model(model);
         if !cwd.is_empty() && cwd != self.cwd {
             self.cwd = cwd.to_owned();
+            self.session.temporary |= temporary(cwd);
             self.context.repository =
                 remote_name(remote).or_else(|| checkout_repository(Path::new(cwd)));
         } else if let Some(repository) = remote_name(remote) {
@@ -357,6 +407,7 @@ impl Analysis {
             produced: None,
             dependency,
             elapsed_ms: None,
+            exit_code: None,
         });
         self.session.calls += 1;
     }
@@ -372,6 +423,7 @@ impl Analysis {
                 self.in_flight -= 1;
             }
             call.outcome = classify(text, failed, call.shell, call.search);
+            call.exit_code = exit_code(text);
             call.elapsed_ms = elapsed_ms.or(call.elapsed_ms);
             if call.outcome == Outcome::Success
                 && let Some(resource) = dataflow::receipt(&call.tool, text)
@@ -388,9 +440,14 @@ impl Analysis {
         }
     }
 
-    pub fn turn_failure(&mut self, location: &Location) {
+    pub fn turn_failure(&mut self, location: &Location, message: &str) {
+        let kind = if HARNESS_STOP.is_match(message) {
+            Kind::HarnessStop
+        } else {
+            Kind::TurnFailure
+        };
         let context = self.context.clone();
-        self.record(Kind::TurnFailure, vec![], location, &context, 0, 0);
+        self.record(kind, vec![], location, &context, 0, 0);
     }
 
     pub fn usage(&mut self, id: &str, model: &str, input: u64, cached: u64, location: &Location) {
@@ -507,7 +564,7 @@ impl Analysis {
             } else if let Outcome::Failure(kind) = &call.outcome {
                 self.record(
                     kind.clone(),
-                    vec![call.operation.clone()],
+                    failure_operations(call),
                     &call.location,
                     &call.context,
                     1,
@@ -657,7 +714,7 @@ impl Analysis {
             {
                 self.record_recovery(
                     kind,
-                    vec![call.operation.clone()],
+                    failure_operations(previous),
                     previous,
                     &[call],
                     call.outcome == Outcome::Success,

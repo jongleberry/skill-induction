@@ -63,6 +63,12 @@ struct Cli {
     /// Label the source machine on reports collected over SSH.
     #[arg(long)]
     host: Option<String>,
+    /// Skip sources whose path contains this text. Repeat to skip several.
+    #[arg(long)]
+    exclude: Vec<String>,
+    /// Leave out sessions that ran in a temporary directory, such as eval runs.
+    #[arg(long)]
+    exclude_temporary: bool,
     /// Override automatic parallel worker sizing.
     #[arg(long)]
     jobs: Option<std::num::NonZeroUsize>,
@@ -81,7 +87,7 @@ fn output_path(path: &Path) -> Result<PathBuf> {
 }
 
 fn run(cli: Cli) -> Result<()> {
-    let discovery = Discovery::discover(&cli.input, cli.harness.map(Into::into))?;
+    let mut discovery = Discovery::discover(&cli.input, cli.harness.map(Into::into))?;
     let state = cli.state.as_deref().map(output_path).transpose()?;
     let report = cli.report.as_deref().map(output_path).transpose()?;
     if state.is_some() && state == report {
@@ -100,6 +106,11 @@ fn run(cli: Cli) -> Result<()> {
             bail!("choose an output path outside transcript files and their sidecars");
         }
     }
+    // Exclude only after the output guard, so an excluded transcript is still protected.
+    discovery.inputs.retain(|path, _| {
+        let path = path.to_string_lossy();
+        !cli.exclude.iter().any(|text| path.contains(text.as_str()))
+    });
     let previous = state
         .as_deref()
         .map(State::load)
@@ -113,7 +124,14 @@ fn run(cli: Cli) -> Result<()> {
             .install(scan),
         None => scan(),
     };
-    let summary = report::build(&entries, issues, cli.host, cli.limit, cli.all);
+    let summary = report::build(
+        &entries,
+        issues,
+        cli.host,
+        cli.limit,
+        cli.all,
+        cli.exclude_temporary,
+    );
     if let Some(path) = report {
         scan::write_json(&path, &summary).with_context(|| format!("write {}", path.display()))?;
     } else {

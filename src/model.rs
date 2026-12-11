@@ -32,6 +32,7 @@ pub enum Kind {
     Sandbox,
     ToolFailure,
     TurnFailure,
+    HarnessStop,
     Retry,
     NearRetry,
     Cycle,
@@ -52,7 +53,8 @@ impl Kind {
             Self::RepeatedWorkflow
             | Self::GappedWorkflow
             | Self::ToolDependency
-            | Self::ParallelCandidate => 1,
+            | Self::ParallelCandidate
+            | Self::HarnessStop => 1,
         }
     }
     pub fn measures_recovery(&self) -> bool {
@@ -131,6 +133,8 @@ impl Evidence {
 #[derive(Default, Deserialize, Serialize)]
 pub struct Session {
     pub id: String,
+    /// The session ran in a temporary directory, as eval runs and scratch work do.
+    pub temporary: bool,
     pub turns: u64,
     pub calls: u64,
     pub usage_records: u64,
@@ -145,6 +149,9 @@ pub mod sessions {
     #[derive(Deserialize, Serialize)]
     struct Record {
         id: String,
+        // Older checkpoints lack it; parse them so the version check can name the problem.
+        #[serde(default)]
+        temporary: bool,
         turns: u64,
         calls: u64,
         usage_records: u64,
@@ -158,6 +165,7 @@ pub mod sessions {
         #[derive(Serialize)]
         struct Borrowed<'a> {
             id: &'a str,
+            temporary: bool,
             turns: u64,
             calls: u64,
             usage_records: u64,
@@ -167,6 +175,7 @@ pub mod sessions {
             .iter()
             .map(|s| Borrowed {
                 id: &s.id,
+                temporary: s.temporary,
                 turns: s.turns,
                 calls: s.calls,
                 usage_records: s.usage_records,
@@ -183,6 +192,7 @@ pub mod sessions {
             .into_iter()
             .map(|r| Session {
                 id: r.id,
+                temporary: r.temporary,
                 turns: r.turns,
                 calls: r.calls,
                 usage_records: r.usage_records,

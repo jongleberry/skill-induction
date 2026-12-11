@@ -1081,3 +1081,101 @@ fn corrupt_devin_database_cannot_supply_repository_evidence() {
     assert_eq!(report["skipped_sources"], 1);
     assert_eq!(report["findings"], serde_json::json!([]));
 }
+
+#[test]
+fn temporary_sessions_are_counted_and_can_be_left_out() {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, cwd) in [
+        ("eval-a", "/tmp/eval-a"),
+        ("eval-b", "/tmp/eval-b"),
+        ("work", "/home/dev/app"),
+    ] {
+        let rows = [
+            serde_json::json!({"type": "user", "cwd": cwd, "message": {"content": "check"}}),
+            serde_json::json!({"type": "assistant", "cwd": cwd, "isApiErrorMessage": true,
+                "message": {"content": [{"type": "text", "text": "You've hit your 5-hour limit"}]}}),
+        ];
+        let text: Vec<_> = rows.iter().map(Value::to_string).collect();
+        fs::write(dir.path().join(format!("{name}.jsonl")), text.join("\n")).unwrap();
+    }
+    let input = dir.path().to_str().unwrap();
+    let report = run(&["--input", input, "--harness", "claude"]);
+    let stop = finding(&report, "harness_stop");
+    assert_eq!(
+        (
+            stop["sessions"].as_u64(),
+            stop["temporary_sessions"].as_u64()
+        ),
+        (Some(3), Some(2))
+    );
+    assert!(finding(&report, "turn_failure").is_null());
+
+    let report = run(&[
+        "--input",
+        input,
+        "--harness",
+        "claude",
+        "--exclude-temporary",
+    ]);
+    let stop = finding(&report, "harness_stop");
+    assert_eq!(stop["sessions"], 1);
+    assert!(stop.get("temporary_sessions").is_none());
+
+    let report = run(&[
+        "--input",
+        input,
+        "--harness",
+        "claude",
+        "--exclude",
+        "eval-",
+    ]);
+    assert_eq!(report["coverage"]["claude"]["files"], 1);
+
+    // An excluded transcript is still protected from being overwritten by the report.
+    let excluded = dir.path().join("eval-a.jsonl");
+    let before = fs::read(&excluded).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_skill-induction"))
+        .args([
+            "--input",
+            input,
+            "--harness",
+            "claude",
+            "--exclude",
+            "eval-a",
+        ])
+        .args(["--report", excluded.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(fs::read(&excluded).unwrap(), before);
+}
+
+#[test]
+fn a_checkpoint_from_before_temporary_sessions_names_its_version() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = dir.path().join("state.json");
+    let input = fixture("projects/claude.jsonl");
+    let args = [
+        "--input",
+        input.to_str().unwrap(),
+        "--harness",
+        "claude",
+        "--state",
+        state.to_str().unwrap(),
+    ];
+    run(&args);
+    let text = fs::read_to_string(&state).unwrap();
+    let old = text
+        .replace("\"version\":7", "\"version\":6")
+        .replace("\"temporary\":false,", "");
+    assert_ne!(old, text);
+    fs::write(&state, old).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_skill-induction"))
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(
+        String::from_utf8_lossy(&output.stderr)
+            .contains("unsupported checkpoint version 6; use a fresh --state path")
+    );
+}
