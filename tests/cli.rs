@@ -1179,3 +1179,15 @@ fn a_checkpoint_from_before_temporary_sessions_names_its_version() {
             .contains("unsupported checkpoint version 6; use a fresh --state path")
     );
 }
+
+#[test]
+fn tags_retries_with_an_exit_code_stored_only_as_a_field() {
+    let report = run(&[
+        "--input",
+        fixture("projects/structured-exit.jsonl").to_str().unwrap(),
+    ]);
+    assert_eq!(
+        finding(&report, "retry")["operations"],
+        serde_json::json!(["pr-shepherd", "exit 12"])
+    );
+}
