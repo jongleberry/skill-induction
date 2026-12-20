@@ -393,6 +393,9 @@ fn codex(
                 &arguments,
                 location,
             );
+            if let Some(at) = crate::dataflow::utc_seconds(string(row, "timestamp")) {
+                analysis.script_started(id, at);
+            }
         }
         ("response_item", "function_call_output" | "custom_tool_call_output") => {
             let output = &payload["output"];

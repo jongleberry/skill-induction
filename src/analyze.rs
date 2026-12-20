@@ -161,6 +161,8 @@ struct Call {
     wrapper: bool,
     // A `wait` call that polls a code-mode script's cell, so it is part of that script's action.
     poll: bool,
+    // When a code-mode script started, in Unix seconds, when the transcript says.
+    started_at: Option<f64>,
     shell: bool,
     search: bool,
     signature: Option<Signature>,
@@ -467,6 +469,13 @@ impl Analysis {
         self.turn_started = false;
     }
 
+    // When a code-mode script started, so a command it leaves running is tied back to it.
+    pub fn script_started(&mut self, id: &str, at: f64) {
+        if let Some(&index) = self.pending.get(id) {
+            self.calls[index].started_at = Some(at);
+        }
+    }
+
     pub fn call(&mut self, id: &str, name: &str, args: &Value, location: &Location) {
         self.call_in_batch(id, name, args, location, false);
     }
@@ -498,6 +507,27 @@ impl Analysis {
         self.start_call(id, name, args, location, false, true);
         if self.calls.len() == index {
             return;
+        }
+        // The command belongs to the latest code-mode script this turn that started before it did.
+        // Code mode logs a command when it ends, which can be after its script returned and a later
+        // script started. A script becomes a wrapper only once a command is tied to it.
+        let start = span.map(|(start, _)| start);
+        let before = |call: &Call| {
+            call.started_at
+                .zip(start)
+                .is_none_or(|(script, command)| script <= command + OVERLAP_SLACK_SECONDS)
+        };
+        let scripts = || {
+            self.calls[..index]
+                .iter()
+                .rposition(|call| !call.nested && call.tool == "exec")
+        };
+        let owner = self.calls[..index]
+            .iter()
+            .rposition(|call| !call.nested && call.tool == "exec" && before(call))
+            .or_else(scripts);
+        if let Some(owner) = owner {
+            self.calls[owner].wrapper = true;
         }
         let Some((start, end)) = span else {
             return;
@@ -532,18 +562,6 @@ impl Analysis {
             self.calls[self.batch_start].parallel = true;
         } else {
             self.batch_start = self.calls.len();
-        }
-        // A logged command belongs to the latest code-mode script this turn. Code mode logs a
-        // command when it ends, which can be after its script has returned, so the script need not
-        // still be open. A script becomes a wrapper only once a command is tied to it.
-        if nested
-            && let Some(wrapper) = self
-                .calls
-                .iter_mut()
-                .rev()
-                .find(|call| !call.nested && call.tool == "exec")
-        {
-            wrapper.wrapper = true;
         }
         let script = args.as_str().filter(|_| !nested && name == "exec");
         // Polling a script's cell continues that script, so it is not a step of its own.
@@ -601,6 +619,7 @@ impl Analysis {
             nested,
             wrapper: false,
             poll,
+            started_at: None,
             shell,
             search,
             signature,
