@@ -734,3 +734,17 @@ fn a_code_mode_event_without_an_exit_code_ignores_printed_exit_lines() {
         [("test".to_owned(), 1)]
     );
 }
+
+#[test]
+fn a_code_mode_failure_that_prints_an_interruption_word_still_reaches_the_journal() {
+    let rows = code_mode_rows(vec![code_mode_event(
+        "verify test",
+        "failed",
+        "Cancelled 2 pending jobs\n3 tests failed\n",
+        Some(1),
+    )]);
+    assert_eq!(
+        journal_labels(&codex_report(&rows)),
+        [("test".to_owned(), 1)]
+    );
+}

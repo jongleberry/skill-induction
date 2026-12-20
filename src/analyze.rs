@@ -496,7 +496,8 @@ impl Analysis {
                 .as_i64()
                 .and_then(|code| i32::try_from(code).ok())
                 .or_else(|| exit_code(text).filter(|_| !call.nested));
-            let receipt = dataflow::receipt(&call.tool, text);
+            // A code-mode command has finished, so a session line in its output is printed text, not a receipt.
+            let receipt = dataflow::receipt(&call.tool, text).filter(|_| !call.nested);
             if call.outcome == Outcome::Pending
                 && let Some(policy) = crate::classifier::POLICY.get()
             {
@@ -560,12 +561,16 @@ impl Analysis {
                     && (text.starts_with("tool call error:") || meta["isError"] == true);
                 if !running && (failed || interrupted || mcp_error || code.is_some_and(|c| c != 0))
                 {
+                    let output = origin.as_ref().map_or(text, |start| start.output.as_str());
+                    // Only a code-mode event's fields say it was interrupted; its output is the command's own.
+                    let interrupted = interrupted
+                        || (!call.nested && crate::classifier::INTERRUPT.is_match(output));
                     let (pattern, shell_line) = policy.pattern(
                         self.harness.unwrap(),
                         tool,
                         command,
                         code,
-                        origin.as_ref().map_or(text, |start| start.output.as_str()),
+                        output,
                         interrupted,
                     );
                     let evidence = self.session.patterns.entry(pattern).or_default();
