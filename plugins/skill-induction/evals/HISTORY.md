@@ -2,6 +2,19 @@
 
 Newest first.
 
+## 2026-12-20: failure-sweep trigger and case
+
+- `SKILL.md`: the description now names "run a failure sweep" and "pick which tool failures to
+  journal", and the classifier rules format, matching and failure sections moved from the README
+  into `references/failure-sweep.md`, linked from the sweep paragraph.
+- New case `failure-sweep-checks-rules-first` (high): a rules file whose `pnpm lint` pattern fails
+  its own case, so the `pnpm lint --fix` failures are skipped. Pilot at 1 attempt per arm ($0.26),
+  then a measured run at 3 attempts ($0.77, 07:25 UTC, commit 120b2ff): 3 of 3 with the plugin,
+  3 of 3 without (ceiling); the skill loaded in 3 of 3. Without the plugin Sonnet also ran the
+  rules' cases or read the pattern and flagged the missed failures, so the case shows the skill
+  loads for a sweep request and does no harm, not that it helps.
+- The other nine cases were not rerun; the description change is not measured on them.
+
 ## 2026-12-19: per-arm run columns, not re-measured
 
 - Runner: `cases.csv` records each arm's run separately (`with_run_at`, `with_commit`,

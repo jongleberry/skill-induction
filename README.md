@@ -65,32 +65,7 @@ skill-induction --merge-failures laptop.json --merge-failures desktop.json --rep
 
 Merging replaces `--report` only when it is absent or already a failure report; any other file is refused.
 
-Version 1 uses Rust regexes. Unknown fields and invalid patterns fail loading. The following minimal file journals a failing check and MCP errors outside the excluded server. Keep captures limited to operation names since labels appear in reports.
-
-```json
-{
-  "version": 1,
-  "normalize": { "wrappers": ["env"], "wrappers_with_value": ["timeout"], "wrapper_prefixes": ["pkg exec"] },
-  "shell": {
-    "skip_exit_codes": [130],
-    "skip_error_patterns": ["permission denied"],
-    "skip_if_any_part": ["^status( |$)"],
-    "skip_if_last_part": ["^grep( |$)"],
-    "journal": [{ "pattern": "^verify (?P<job>test|build)( |$)", "label": "verify {job}" }]
-  },
-  "mcp": { "skip_servers": ["browser"], "skip_error_patterns": [] },
-  "cases": [
-    { "name": "wrapped build", "failure": { "kind": "shell", "command": "pkg exec verify build", "exit_code": 1 }, "label": "verify build" },
-    { "name": "cancelled", "failure": { "kind": "mcp", "tool": "mcp__docs__find", "mcp_server": "docs", "interrupted": true }, "label": null }
-  ]
-}
-```
-
-The analyzer skips interruptions and other tools. MCP failures use the tool name unless the server or error is excluded. Shell failures need an exit code. The analyzer removes heredoc bodies, respects quotes, splits compound commands and strips leading assignments and configured wrappers. Exit, error, any-part and last-part exclusions take precedence. The first matching part wins, with journal rules tried in file order. Error matching uses the first 8,192 characters. For a running Codex command, the launch and all polls share this budget after result headers are removed, and chunks join exactly as printed, so a line split between polls stays whole. The final exit is attributed to the original command.
-
-- `journal_failures` lists all groups by occurrence count independently of `--limit`. Shell failures group by label. Each group lists up to five `top_errors` with counts. MCP failures group by label and readable `signature`. Both use the first nonblank line after skipping exit-code headers, `$ command` echoes and warnings. Numbers, hex hashes, paths and quoted values become `#`. Whitespace collapses and the result is limited to 120 characters. If no line remains, the MCP signature is empty and the shell occurrence contributes only to the group totals. Use the host on each example to open its source. Review the evidence before journaling once per pattern.
-- `skipped_failures` shows the ten most frequent combinations of kind and first normalized command word. An empty word indicates no safe command name. Use `--all` to retain all skipped counts and the remaining shell line counts in `additional_errors` for exact ranking across hosts.
-- Changing any rules file bytes, adding rules or removing them invalidates cached summaries. Merge takes one complete report per distinct host with the same classifier digest. It adds counts across hosts, treats their sessions and transcripts as separate and keeps up to three pointers per group. The combined file contains only the failure sections. Check coverage and skipped sources in each original report.
+The rules file format, how commands are matched, and the `journal_failures` and `skipped_failures` sections of the report are described in the skill's [failure sweep reference](plugins/skill-induction/skills/skill-induction/references/failure-sweep.md). Its example rules file passes `--check-classifier` in the test suite.
 
 ## Install the skill
 
