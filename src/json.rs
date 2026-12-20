@@ -264,7 +264,7 @@ fn command_execution(
         None => output.to_owned(),
     };
     let id = format!("command-execution:{location:?}");
-    analysis.call(&id, "exec_command", &json!({"cmd": command}), location);
+    analysis.nested_call(&id, "exec_command", &json!({"cmd": command}), location);
     analysis.timed_result(&id, &text, reported_failure(item), None, item);
 }
 

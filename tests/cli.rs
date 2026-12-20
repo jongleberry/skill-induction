@@ -1230,3 +1230,15 @@ fn undecodable_antigravity_payloads_count_as_skipped_in_every_scan_mode() {
             .contains("\"skipped_records\":3")
     );
 }
+
+#[test]
+fn code_mode_commands_are_sequential_and_a_failed_one_can_recover() {
+    let source = fixture("sessions/rollout-code-mode-retry.jsonl");
+    let report = run(&["--input", source.to_str().unwrap()]);
+    let retry = finding(&report, "retry");
+    assert_eq!(
+        retry["operations"],
+        serde_json::json!(["git status", "exit 128"])
+    );
+    assert_eq!(retry["recovery"]["recovered"], 1);
+}
