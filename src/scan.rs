@@ -322,7 +322,7 @@ fn verified_stamps(before: Vec<Option<Stamp>>, after: Vec<Option<Stamp>>) -> Vec
 /// Bump it whenever a change alters what a transcript yields (readers, attribution,
 /// failure classification), so cached checkpoints and merged reports from an older
 /// binary are not mixed with the new behavior.
-pub const ANALYZER_VERSION: u32 = 3;
+pub const ANALYZER_VERSION: u32 = 4;
 
 #[derive(Deserialize, Serialize)]
 pub struct State {
