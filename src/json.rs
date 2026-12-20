@@ -237,13 +237,19 @@ struct CodexState {
     modern: bool,
     // Commands that a classic function call already recorded this turn, so an event for the same run is not counted twice.
     recorded: HashMap<String, usize>,
+    // When the latest code-mode command this turn ended, in Unix seconds.
+    command_end: Option<f64>,
 }
+
+// Row times have millisecond precision, so a start this close to the last end is not an overlap.
+const OVERLAP_SLACK_SECONDS: f64 = 0.002;
 
 // Code mode runs commands inside one JavaScript tool call, so only these events show them.
 fn command_execution(
     analysis: &mut Analysis,
     state: &mut CodexState,
     item: &Value,
+    at: &str,
     location: &Location,
 ) {
     let Some([.., flag, script]) = item["command"].as_array().map(Vec::as_slice) else {
@@ -258,9 +264,29 @@ fn command_execution(
         *count -= 1;
         return;
     }
+    // The row is written when the command ends, so its start is that time less the duration.
+    let end = crate::dataflow::utc_seconds(at);
+    let duration = item["duration"]["secs"].as_f64().map(|secs| {
+        secs + item["duration"]["nanos"].as_f64().unwrap_or_default() / 1_000_000_000.0
+    });
+    let overlaps = match (end, duration, state.command_end) {
+        (Some(end), Some(duration), Some(previous)) => {
+            end - duration < previous - OVERLAP_SLACK_SECONDS
+        }
+        _ => false,
+    };
+    if let Some(end) = end {
+        state.command_end = Some(state.command_end.map_or(end, |previous| previous.max(end)));
+    }
     // The event's exit_code field carries the status, so the output goes to the rules as printed.
     let id = format!("command-execution:{location:?}");
-    analysis.nested_call(&id, "exec_command", &json!({"cmd": command}), location);
+    analysis.nested_call(
+        &id,
+        "exec_command",
+        &json!({"cmd": command}),
+        location,
+        overlaps,
+    );
     analysis.timed_result(
         &id,
         string(item, "aggregated_output"),
@@ -300,9 +326,16 @@ fn codex(
             analysis.end_task();
             state.started.clear();
             state.recorded.clear();
+            state.command_end = None;
         }
         ("event_msg", "item_completed") if payload["item"]["type"] == "CommandExecution" => {
-            command_execution(analysis, state, &payload["item"], location);
+            command_execution(
+                analysis,
+                state,
+                &payload["item"],
+                string(row, "timestamp"),
+                location,
+            );
         }
         ("token_usage_record", _) => {
             state.modern = true;
