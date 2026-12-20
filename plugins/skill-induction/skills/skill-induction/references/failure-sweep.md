@@ -55,6 +55,10 @@ errors outside the excluded server:
   and all polls share this budget after result headers are removed. Chunks join exactly as
   printed, so a line split between polls stays whole, and the final exit is attributed to the
   original command.
+- Codex code mode runs commands inside one `exec` JavaScript call, so the analyzer also reads each
+  completed `CommandExecution` event whose command ends in a `-lc` script as a shell call, with
+  its `exit_code` and `aggregated_output`, pointing at the event's line. An event for a command
+  that a classic `exec_command` call already recorded in the same turn is not counted again.
 - Add a case for every rule you add or change, including one the rule must skip, and rerun
   `--check-classifier`. Keep cases synthetic: no real commands, paths or output from transcripts.
 

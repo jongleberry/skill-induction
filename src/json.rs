@@ -1,7 +1,7 @@
 use crate::analyze::Analysis;
 use crate::model::{Harness, Location, Session};
 use anyhow::{Context, Result};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{BufRead, BufReader, ErrorKind};
@@ -235,6 +235,37 @@ struct CodexState {
     started: HashMap<String, f64>,
     total: Option<Value>,
     modern: bool,
+    // Commands that a classic function call already recorded this turn, so an event for the same run is not counted twice.
+    recorded: HashMap<String, usize>,
+}
+
+// Code mode runs commands inside one JavaScript tool call, so only these events show them.
+fn command_execution(
+    analysis: &mut Analysis,
+    state: &mut CodexState,
+    item: &Value,
+    location: &Location,
+) {
+    let Some([.., flag, script]) = item["command"].as_array().map(Vec::as_slice) else {
+        return;
+    };
+    let Some(command) = script.as_str().map(str::trim).filter(|_| flag == "-lc") else {
+        return;
+    };
+    if let Some(count) = state.recorded.get_mut(command)
+        && *count > 0
+    {
+        *count -= 1;
+        return;
+    }
+    let output = string(item, "aggregated_output");
+    let text = match item["exit_code"].as_i64() {
+        Some(code) => format!("Process exited with code {code}\nOutput:\n{output}"),
+        None => output.to_owned(),
+    };
+    let id = format!("command-execution:{location:?}");
+    analysis.call(&id, "exec_command", &json!({"cmd": command}), location);
+    analysis.timed_result(&id, &text, reported_failure(item), None, item);
 }
 
 fn codex(
@@ -266,6 +297,10 @@ fn codex(
         ("event_msg", "task_complete" | "turn_aborted") => {
             analysis.end_task();
             state.started.clear();
+            state.recorded.clear();
+        }
+        ("event_msg", "item_completed") if payload["item"]["type"] == "CommandExecution" => {
+            command_execution(analysis, state, &payload["item"], location);
         }
         ("token_usage_record", _) => {
             state.modern = true;
@@ -321,10 +356,16 @@ fn codex(
             {
                 state.started.entry(id.into()).or_insert(at);
             }
+            let arguments = args(arguments);
+            if payload["type"] == "function_call"
+                && let Some(command) = crate::analyze::command(&arguments)
+            {
+                *state.recorded.entry(command.trim().into()).or_default() += 1;
+            }
             analysis.call(
                 string(payload, "call_id"),
                 string(payload, "name"),
-                &args(arguments),
+                &arguments,
                 location,
             );
         }

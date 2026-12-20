@@ -598,3 +598,22 @@ fn skill_reference_example_passes_its_cases() {
         true,
     );
 }
+
+#[test]
+fn code_mode_command_events_are_shell_calls_counted_once() {
+    let rows: Vec<Value> = include_str!("fixtures/sessions/rollout-code-mode.jsonl")
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let report = codex_report(&rows);
+    let groups = report["journal_failures"].as_array().unwrap();
+    let group = |label: &str| groups.iter().find(|g| g["label"] == label).unwrap();
+    // The event at line 13 repeats the classic call at line 11, so only the later events add.
+    assert_eq!(group("build")["occurrences"], 3);
+    assert_eq!(group("build")["examples"][0]["location"]["line"], 11);
+    assert_eq!(group("build")["top_errors"][0]["line"], "build broke");
+    assert_eq!(group("test")["occurrences"], 1);
+    assert_eq!(group("test")["examples"][0]["location"]["line"], 4);
+    assert_eq!(group("test")["top_errors"][0]["line"], "# tests failed");
+    assert_eq!(groups.len(), 2);
+}

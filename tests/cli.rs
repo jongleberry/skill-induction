@@ -1151,7 +1151,7 @@ fn temporary_sessions_are_counted_and_can_be_left_out() {
 }
 
 #[test]
-fn a_checkpoint_from_before_temporary_sessions_names_its_version() {
+fn a_checkpoint_from_before_code_mode_commands_names_its_version() {
     let dir = tempfile::tempdir().unwrap();
     let state = dir.path().join("state.json");
     let input = fixture("projects/claude.jsonl");
@@ -1165,9 +1165,7 @@ fn a_checkpoint_from_before_temporary_sessions_names_its_version() {
     ];
     run(&args);
     let text = fs::read_to_string(&state).unwrap();
-    let old = text
-        .replace("\"version\":8", "\"version\":6")
-        .replace("\"temporary\":false,", "");
+    let old = text.replace("\"version\":9", "\"version\":8");
     assert_ne!(old, text);
     fs::write(&state, old).unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_skill-induction"))
@@ -1176,7 +1174,7 @@ fn a_checkpoint_from_before_temporary_sessions_names_its_version() {
         .unwrap();
     assert!(
         String::from_utf8_lossy(&output.stderr)
-            .contains("unsupported checkpoint version 6; use a fresh --state path")
+            .contains("unsupported checkpoint version 8; use a fresh --state path")
     );
 }
 
