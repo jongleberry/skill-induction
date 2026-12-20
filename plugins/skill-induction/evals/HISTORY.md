@@ -2,6 +2,15 @@
 
 Newest first.
 
+## 2026-12-19: per-arm run columns, not re-measured
+
+- Runner: `cases.csv` records each arm's run separately (`with_run_date`, `with_commit`,
+  `without_run_date`, `without_commit`) in place of one `run_date` and `commit`. A run without a
+  without-plugin arm (`--ablation none`) now leaves the earlier without-plugin counts, ceiling, and
+  run in the row, and the README table's Run cell names both runs and says "different runs" when
+  they differ. Existing rows copied their one run to both arms, which is what the README intro
+  already says for most of them; no measurement changed.
+
 ## 2026-12-11: review fixes, not re-measured
 
 - `SKILL.md`: the temporary-sessions sentence now asks the agent to open a pointed session and

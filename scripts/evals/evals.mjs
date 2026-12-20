@@ -25,9 +25,9 @@ const TARGETS = { critical: 80, high: 70, medium: 60, low: 50 };
 const WEIGHTS = { critical: 4, high: 3, medium: 2, low: 1 };
 const COLUMNS = [
   "case", "priority", "weight", "target", "attempts_planned", "checks",
-  "run_date", "commit", "agent_model", "judge_model", "harness_version",
-  "with_passed", "with_attempts", "with_low", "with_high",
-  "without_passed", "without_attempts", "without_low", "without_high",
+  "agent_model", "judge_model", "harness_version",
+  "with_run_date", "with_commit", "with_passed", "with_attempts", "with_low", "with_high",
+  "without_run_date", "without_commit", "without_passed", "without_attempts", "without_low", "without_high",
   "loaded", "loaded_passed", "verdict", "ceiling", "cost_total", "cost_agent", "cost_judge",
 ];
 const BEGIN = "<!-- evals:table:begin -->";
@@ -149,8 +149,8 @@ function summary(path = LATEST) {
     const need = Math.ceil((Number(row.target) * withRuns.length) / 100);
     Object.assign(row, {
       attempts_planned: String(result.runsPerCase ?? withRuns.length),
-      run_date: data.startedAt.slice(0, 10),
-      commit,
+      with_run_date: data.startedAt.slice(0, 10),
+      with_commit: commit,
       agent_model: data.suite?.modelOverride ?? "",
       judge_model: data.suite?.judgeModel ?? "",
       harness_version: data.claudeVersion ?? "",
@@ -167,6 +167,8 @@ function summary(path = LATEST) {
     [row.with_low, row.with_high] = wilson(withPassed, withRuns.length).map(String);
     if (withoutRuns.length) {
       const withoutPassed = withoutRuns.filter(passed).length;
+      row.without_run_date = data.startedAt.slice(0, 10);
+      row.without_commit = commit;
       row.without_passed = String(withoutPassed);
       row.without_attempts = String(withoutRuns.length);
       [row.without_low, row.without_high] = wilson(withoutPassed, withoutRuns.length).map(String);
@@ -195,6 +197,16 @@ function count(passedText, attemptsText, low, high) {
   return `${p} of ${n} (${Math.round((100 * p) / n)}% [${low}-${high}])`;
 }
 
+// One run per row reads as "date commit"; arms from different runs are named, so a rerun that
+// skipped the without-plugin arm cannot pass its older counts off as the same run.
+function runCell(r) {
+  const withRun = r.with_run_date ? `${r.with_run_date} ${r.with_commit}` : "";
+  const withoutRun = r.without_run_date ? `${r.without_run_date} ${r.without_commit}` : "";
+  if (!withRun && !withoutRun) return "-";
+  if (!withoutRun || withRun === withoutRun) return withRun || withoutRun;
+  return `with ${withRun || "-"}; without ${withoutRun} (different runs)`;
+}
+
 function table(rows) {
   const lines = [
     "| Case | Priority | With plugin | Without plugin | Loaded | Verdict | Run |",
@@ -206,7 +218,7 @@ function table(rows) {
     lines.push(
       `| \`${name}\` | ${r.priority} | ${count(r.with_passed, r.with_attempts, r.with_low, r.with_high)} | ` +
         `${count(r.without_passed, r.without_attempts, r.without_low, r.without_high)}${ceiling} | ` +
-        `${r.with_attempts ? `${r.loaded} of ${r.with_attempts}` : "-"} | ${r.verdict || "-"} | ${r.run_date ? `${r.run_date} ${r.commit}` : "-"} |`,
+        `${r.with_attempts ? `${r.loaded} of ${r.with_attempts}` : "-"} | ${r.verdict || "-"} | ${runCell(r)} |`,
     );
   }
   return lines.join("\n");
