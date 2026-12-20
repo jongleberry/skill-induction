@@ -581,3 +581,20 @@ fn merge_refuses_to_replace_any_file_that_is_not_a_failure_report() {
         );
     }
 }
+
+#[test]
+fn skill_reference_example_passes_its_cases() {
+    let doc = fs::read_to_string(
+        "plugins/skill-induction/skills/skill-induction/references/failure-sweep.md",
+    )
+    .unwrap();
+    let start = doc.find("```json\n").unwrap() + "```json\n".len();
+    let example = &doc[start..start + doc[start..].find("```").unwrap()];
+    let tmp = tempfile::tempdir().unwrap();
+    fs::write(tmp.path().join("rules.json"), example).unwrap();
+    invoke(
+        tmp.path(),
+        &["--classifier", "rules.json", "--check-classifier"],
+        true,
+    );
+}
