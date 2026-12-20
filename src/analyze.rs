@@ -460,7 +460,11 @@ impl Analysis {
             if call.outcome == Outcome::Pending {
                 self.in_flight -= 1;
             }
-            call.exit_code = exit_code(text);
+            // The structured field names the status exactly; the text match is the fallback.
+            call.exit_code = meta["exit_code"]
+                .as_i64()
+                .and_then(|code| i32::try_from(code).ok())
+                .or_else(|| exit_code(text));
             let receipt = dataflow::receipt(&call.tool, text);
             if call.outcome == Outcome::Pending
                 && let Some(policy) = crate::classifier::POLICY.get()

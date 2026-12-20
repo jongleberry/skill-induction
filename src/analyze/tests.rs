@@ -218,6 +218,34 @@ fn separates_harness_stops_and_status_exits_from_agent_failures() {
 }
 
 #[test]
+fn tags_tool_failures_with_an_exit_code_stored_only_as_a_field() {
+    let mut a = Analysis::default();
+    let loc = Location::Line { line: 1 };
+    a.user();
+    a.call("watch", "Bash", &json!({"command": "pr-shepherd 1"}), &loc);
+    a.timed_result(
+        "watch",
+        "# PR #1 [TRIAGE]",
+        true,
+        None,
+        &json!({"exit_code": 12}),
+    );
+    let session = a.finish("sample".into());
+    let kinds: Vec<_> = session
+        .patterns
+        .keys()
+        .map(|pattern| (pattern.kind.clone(), pattern.operations.clone()))
+        .collect();
+    assert_eq!(
+        kinds,
+        [(
+            Kind::ToolFailure,
+            vec!["pr-shepherd".to_owned(), "exit 12".to_owned()]
+        )]
+    );
+}
+
+#[test]
 fn only_temporary_directories_mark_a_session() {
     assert!(temporary("/private/var/folders/x/T/run"));
     assert!(!temporary("/home/dev/project"));

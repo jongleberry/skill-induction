@@ -1,0 +1,5 @@
+{"type":"user","sessionId":"synthetic-structured-exit","message":{"content":"watch the pull request"}}
+{"type":"assistant","message":{"id":"a","model":"test","content":[{"type":"tool_use","id":"one","name":"Bash","input":{"command":"pr-shepherd 1"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"one","exit_code":12,"content":"# PR #1 [TRIAGE]"}]}}
+{"type":"assistant","message":{"id":"b","model":"test","content":[{"type":"tool_use","id":"two","name":"Bash","input":{"command":"pr-shepherd 1"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"two","content":"# PR #1 [MERGED]"}]}}
