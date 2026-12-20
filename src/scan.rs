@@ -327,7 +327,7 @@ pub struct State {
 }
 
 impl State {
-    const VERSION: u32 = 7;
+    const VERSION: u32 = 8;
 
     pub fn load(path: &Path) -> Result<Entries> {
         let file = match File::open(path) {

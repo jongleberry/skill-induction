@@ -12,3 +12,9 @@ INSERT INTO steps VALUES (3, 132, 3, 8, NULL, NULL, NULL);
 INSERT INTO steps VALUES (4, 132, 3, 0, x'ff', NULL, NULL);
 INSERT INTO steps VALUES (5, 15, 7, 0, NULL, NULL, NULL);
 INSERT INTO steps VALUES (6, 132, 2, 0, x'22180a0770656e64696e671209726561645f66696c651a027b7d', NULL, NULL);
+-- A status 3 tool step whose payload is corrupt and has no error is an unsupported record.
+INSERT INTO steps VALUES (7, 132, 3, 0, x'22140a0162120b72756e5f636f6d6d616e641a027b7d', NULL, x'ff');
+-- The same corrupt payload beside an error message keeps the error as its evidence and is not counted.
+INSERT INTO steps VALUES (8, 132, 7, 0, x'22120a01631209726561645f66696c651a027b7d', x'121366696c6520646f6573206e6f74206578697374', x'ff');
+-- A valid control has an empty payload, which decodes to empty output.
+INSERT INTO steps VALUES (9, 132, 3, 0, x'22140a0164120b72756e5f636f6d6d616e641a027b7d', NULL, NULL);

@@ -201,15 +201,23 @@ pub fn agy(path: &Path) -> Result<(Vec<Session>, u64)> {
             let errors = row.get_ref(5)?.as_blob_or_null()?.unwrap_or_default();
             let error = AgyError::decode(errors).unwrap_or_default().message;
             let payload = row.get_ref(6)?.as_blob_or_null()?.unwrap_or_default();
-            let output = if error.is_empty() {
-                AgyStep::decode(payload)
-                    .ok()
-                    .and_then(|step| step.tool?.result.map(|result| result.output))
-                    .unwrap_or_default()
-            } else {
-                error
-            };
             if failed || status == 3 {
+                // An error message is independent evidence; the payload is read only without one.
+                // A payload that cannot be decoded is unsupported, unlike a valid empty one.
+                let output = if error.is_empty() {
+                    match AgyStep::decode(payload) {
+                        Ok(step) => step
+                            .tool
+                            .and_then(|tool| tool.result.map(|result| result.output))
+                            .unwrap_or_default(),
+                        Err(_) => {
+                            unsupported += 1;
+                            String::new()
+                        }
+                    }
+                } else {
+                    error
+                };
                 analysis.result(&tool.id, &output, failed);
             }
         } else if failed && step_type == 15 {
