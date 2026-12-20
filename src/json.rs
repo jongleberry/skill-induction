@@ -237,12 +237,7 @@ struct CodexState {
     modern: bool,
     // Commands that a classic function call already recorded this turn, so an event for the same run is not counted twice.
     recorded: HashMap<String, usize>,
-    // When the latest code-mode command this turn ended, in Unix seconds.
-    command_end: Option<f64>,
 }
-
-// Row times have millisecond precision, so a start this close to the last end is not an overlap.
-const OVERLAP_SLACK_SECONDS: f64 = 0.002;
 
 // Code mode runs commands inside one JavaScript tool call, so only these events show them.
 fn command_execution(
@@ -269,15 +264,9 @@ fn command_execution(
     let duration = item["duration"]["secs"].as_f64().map(|secs| {
         secs + item["duration"]["nanos"].as_f64().unwrap_or_default() / 1_000_000_000.0
     });
-    let overlaps = match (end, duration, state.command_end) {
-        (Some(end), Some(duration), Some(previous)) => {
-            end - duration < previous - OVERLAP_SLACK_SECONDS
-        }
-        _ => false,
-    };
-    if let Some(end) = end {
-        state.command_end = Some(state.command_end.map_or(end, |previous| previous.max(end)));
-    }
+    let span = end
+        .zip(duration)
+        .map(|(end, duration)| (end - duration, end));
     // The event's exit_code field carries the status, so the output goes to the rules as printed.
     let id = format!("command-execution:{location:?}");
     analysis.nested_call(
@@ -285,7 +274,7 @@ fn command_execution(
         "exec_command",
         &json!({"cmd": command}),
         location,
-        overlaps,
+        span,
     );
     analysis.timed_result(
         &id,
@@ -326,7 +315,6 @@ fn codex(
             analysis.end_task();
             state.started.clear();
             state.recorded.clear();
-            state.command_end = None;
         }
         ("event_msg", "item_completed") if payload["item"]["type"] == "CommandExecution" => {
             command_execution(
