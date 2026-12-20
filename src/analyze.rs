@@ -43,10 +43,31 @@ enum Outcome {
 
 // A terminal session can outlive the turn that launched it.
 struct ShellOrigin {
+    output: String,
+    remaining: usize,
+    interrupted: bool,
     command: String,
     tool: String,
     location: Location,
     context: Attribution,
+}
+
+impl ShellOrigin {
+    fn append(&mut self, text: &str) {
+        let chunk = dataflow::terminal_output(text);
+        self.interrupted |= crate::classifier::INTERRUPT.is_match(chunk);
+        if self.remaining == 0 || chunk.is_empty() {
+            return;
+        }
+        if !self.output.is_empty() && !self.output.ends_with('\n') {
+            self.output.push('\n');
+            self.remaining -= 1;
+        }
+        for c in chunk.chars().take(self.remaining) {
+            self.output.push(c);
+            self.remaining -= 1;
+        }
+    }
 }
 
 struct Call {
@@ -440,21 +461,44 @@ impl Analysis {
                 self.in_flight -= 1;
             }
             call.exit_code = exit_code(text);
+            let receipt = dataflow::receipt(&call.tool, text);
             if call.outcome == Outcome::Pending
                 && let Some(policy) = crate::classifier::POLICY.get()
             {
-                let exit = meta["exit_code"].as_i64().or(call.exit_code.map(i64::from));
-                // Polls without an exit keep the origin. Consume it even on success.
-                let origin = match (&call.access, exit) {
-                    (
-                        Some(Access {
-                            resource: resource @ Resource::ShellSession(_),
-                            ..
-                        }),
-                        Some(_),
-                    ) => self.shells.remove(resource),
-                    _ => None,
-                };
+                let explicit_exit = meta["exit_code"].as_i64();
+                let exit = explicit_exit.or(call.exit_code.map(i64::from));
+                let mut origin = None;
+                let mut running = false;
+                if call.shell
+                    && explicit_exit.is_none()
+                    && let Some(resource @ Resource::ShellSession(_)) = &receipt
+                {
+                    let mut start = ShellOrigin {
+                        output: String::new(),
+                        remaining: crate::classifier::ERROR_LIMIT,
+                        interrupted: false,
+                        command: call.target.clone(),
+                        tool: call.tool.clone(),
+                        location: call.location.clone(),
+                        context: call.context.clone(),
+                    };
+                    start.append(text);
+                    self.shells.insert(resource.clone(), start);
+                    running = true;
+                } else if let Some(Access {
+                    resource: resource @ Resource::ShellSession(_),
+                    ..
+                }) = &call.access
+                    && let Some(start) = self.shells.get_mut(resource)
+                {
+                    start.append(text);
+                    // The body of a running poll can itself print an exit-code line.
+                    running = explicit_exit.is_none() && dataflow::shell_receipt(text).is_some();
+                    if !running && exit.is_some() {
+                        origin = self.shells.remove(resource);
+                    }
+                }
+
                 let (tool, command, location, context) = match &origin {
                     Some(start) => (
                         &start.tool,
@@ -470,7 +514,8 @@ impl Analysis {
                     ),
                 };
                 let code = command.and(exit);
-                let interrupted = meta["interrupted"] == true
+                let interrupted = origin.as_ref().is_some_and(|start| start.interrupted)
+                    || meta["interrupted"] == true
                     || meta["is_interrupt"] == true
                     || matches!(
                         meta["status"].as_str(),
@@ -478,13 +523,14 @@ impl Analysis {
                     );
                 let mcp_error = call.tool.contains("mcp__")
                     && (text.starts_with("tool call error:") || meta["isError"] == true);
-                if failed || interrupted || mcp_error || code.is_some_and(|c| c != 0) {
+                if !running && (failed || interrupted || mcp_error || code.is_some_and(|c| c != 0))
+                {
                     let (pattern, shell_line) = policy.pattern(
                         self.harness.unwrap(),
                         tool,
                         command,
                         code,
-                        text,
+                        origin.as_ref().map_or(text, |start| start.output.as_str()),
                         interrupted,
                     );
                     let evidence = self.session.patterns.entry(pattern).or_default();
@@ -497,22 +543,8 @@ impl Analysis {
             call.outcome = classify(text, failed, call.shell, call.search);
             call.elapsed_ms = elapsed_ms.or(call.elapsed_ms);
             if call.outcome == Outcome::Success
-                && let Some(resource) = dataflow::receipt(&call.tool, text)
+                && let Some(resource) = receipt
             {
-                if crate::classifier::POLICY.get().is_some()
-                    && call.shell
-                    && matches!(resource, Resource::ShellSession(_))
-                {
-                    self.shells.insert(
-                        resource.clone(),
-                        ShellOrigin {
-                            command: call.target.clone(),
-                            tool: call.tool.clone(),
-                            location: call.location.clone(),
-                            context: call.context.clone(),
-                        },
-                    );
-                }
                 self.producers.insert(
                     resource.clone(),
                     Producer {

@@ -99,15 +99,24 @@ pub fn receipt(operation: &str, text: &str) -> Option<Resource> {
 
 // Shell operation labels are the executable name, so the caller invokes this
 // parser by the registered tool identity rather than by the label.
-fn shell_receipt(text: &str) -> Option<Resource> {
-    text.lines().take(12).find_map(|line| {
-        line.trim()
-            .strip_prefix("Process running with session ID ")
-            .filter(|value| {
-                !value.is_empty() && value.len() <= 20 && value.bytes().all(|b| b.is_ascii_digit())
-            })
-            .map(|value| Resource::ShellSession(value.into()))
-    })
+pub fn shell_receipt(text: &str) -> Option<Resource> {
+    text.lines()
+        .take(12)
+        .take_while(|line| {
+            line.trim() != "Output:"
+                && !line.starts_with("Process exited with code ")
+                && !line.starts_with("Exit code:")
+        })
+        .find_map(|line| {
+            line.trim()
+                .strip_prefix("Process running with session ID ")
+                .filter(|value| {
+                    !value.is_empty()
+                        && value.len() <= 20
+                        && value.bytes().all(|b| b.is_ascii_digit())
+                })
+                .map(|value| Resource::ShellSession(value.into()))
+        })
 }
 
 pub fn consumes_handle(access: &Access) -> bool {
@@ -132,4 +141,29 @@ pub fn codex_duration_ms(text: &str) -> Option<u64> {
 pub fn duration_ms(seconds: f64) -> Option<u64> {
     (seconds.is_finite() && seconds >= 0.0 && seconds <= u32::MAX as f64)
         .then(|| (seconds * 1_000.0).round() as u64)
+}
+
+// Only strip the leading transport envelope. A command can print header-like text too.
+pub fn terminal_output(mut text: &str) -> &str {
+    for line in text.split_inclusive('\n') {
+        let header = line.trim();
+        if header == "Output:" {
+            return &text[line.len()..];
+        }
+        if ![
+            "Chunk ID:",
+            "Wall time:",
+            "Process running with session ID ",
+            "Process exited with code ",
+            "Original token count:",
+            "Exit code:",
+        ]
+        .iter()
+        .any(|prefix| header.starts_with(prefix))
+        {
+            break;
+        }
+        text = &text[line.len()..];
+    }
+    text
 }

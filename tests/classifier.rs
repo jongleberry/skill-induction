@@ -452,3 +452,72 @@ fn classifier_symlink_and_target_are_protected() {
         }
     }
 }
+
+fn chunked_command(first: &str, middle: &str, last: &str) -> Value {
+    let running = |s: &str| {
+        json!(format!(
+            "Chunk ID: abc\nWall time: 1 seconds\nProcess running with session ID 7\nOriginal token count: 10\nOutput:\n{s}"
+        ))
+    };
+    codex_report(&[
+        call("start", "exec_command", json!({"cmd":"verify test"})),
+        result("start", running(first)),
+        call("poll", "write_stdin", json!({"session_id":7})),
+        result("poll", running(middle)),
+        call("done", "write_stdin", json!({"session_id":7})),
+        result(
+            "done",
+            json!(format!("Process exited with code 1\nOutput:\n{last}")),
+        ),
+    ])
+}
+
+#[test]
+fn error_looking_launch_keeps_the_command_and_first_diagnostic() {
+    let report = chunked_command("cat: x: No such file or directory", "still working", "tail");
+    let group = &report["journal_failures"][0];
+    assert_eq!(group["label"], "test");
+    assert_eq!(
+        group["top_errors"][0]["line"],
+        "cat: x: No such file or directory"
+    );
+    assert_eq!(group["examples"][0]["location"]["line"], 1);
+    assert_eq!(group["occurrences"], 1);
+    assert_eq!(report["skipped_failures"], json!([]));
+}
+
+#[test]
+fn running_output_cannot_end_the_session_and_poll_errors_survive() {
+    let report = chunked_command("", "Exit code: 130\nmissing input", "tail");
+    assert_eq!(
+        report["journal_failures"][0]["top_errors"][0]["line"],
+        "missing input"
+    );
+    assert_eq!(report["skipped_failures"], json!([]));
+}
+
+#[test]
+fn earlier_chunks_can_exclude_a_failed_command() {
+    for (first, middle) in [
+        ("denied", ""),
+        ("working", "denied"),
+        ("cancelled", ""),
+        ("working", "aborted"),
+    ] {
+        let report = chunked_command(first, middle, "tail");
+        assert_eq!(report["journal_failures"], json!([]));
+        assert_eq!(
+            report["skipped_failures"],
+            json!([{"kind":"shell","command":"verify","occurrences":1}])
+        );
+    }
+}
+
+#[test]
+fn session_budget_counts_characters_across_chunks() {
+    let prefix = "界".repeat(8185);
+    let report = chunked_command(&prefix, "denied", "tail");
+    assert_eq!(report["journal_failures"], json!([]));
+    let report = chunked_command(&prefix, "more text", "denied");
+    assert_eq!(report["journal_failures"][0]["occurrences"], 1);
+}

@@ -9,6 +9,8 @@ use std::{
     sync::{LazyLock, OnceLock},
 };
 
+pub const ERROR_LIMIT: usize = 8192;
+
 // One immutable policy per CLI invocation, shared by all Rayon workers.
 pub static POLICY: OnceLock<Rules> = OnceLock::new();
 
@@ -99,7 +101,7 @@ static VARIABLE: LazyLock<Regex> = LazyLock::new(|| {
     )
     .unwrap()
 });
-static INTERRUPT: LazyLock<Regex> = LazyLock::new(|| {
+pub(crate) static INTERRUPT: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?i)^\s*\[?(?:(?:request|tool call|operation) )?(?:interrupted|aborted|cancell?ed)\b",
     )
@@ -152,7 +154,7 @@ impl Rules {
             }
         }
         // Separate these summaries from older whole-error fingerprints.
-        rules.id = format!("first-line-v2:{}", digest(&bytes));
+        rules.id = format!("first-line-v3:{}", digest(&bytes));
         Ok(rules)
     }
     pub fn check(&self) -> Result<()> {
@@ -247,7 +249,7 @@ impl Rules {
             command: command.map(String::from),
             exit_code,
             interrupted: interrupted || INTERRUPT.is_match(error),
-            error: error.chars().take(8192).collect(),
+            error: error.chars().take(ERROR_LIMIT).collect(),
         };
         match self.decide(&f) {
             (Some(label), _) => {
