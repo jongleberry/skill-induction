@@ -121,6 +121,7 @@ pub struct Analysis {
     pending: HashMap<String, usize>,
     in_flight: usize,
     batch_start: usize,
+    nested_batch_start: usize,
     producers: HashMap<Resource, Producer>,
     shells: HashMap<Resource, ShellOrigin>,
     usage: Vec<UsageRecord>,
@@ -396,9 +397,32 @@ impl Analysis {
     }
 
     // A command that ran inside another tool call, such as Codex code mode. The enclosing call is
-    // still open when the command is logged, so it is neither a concurrent sibling nor concurrent itself.
-    pub fn nested_call(&mut self, id: &str, name: &str, args: &Value, location: &Location) {
+    // still open when the command is logged, so the command is not its concurrent sibling. A script
+    // can still run several commands at once; `overlaps` says this one started before the last ended.
+    pub fn nested_call(
+        &mut self,
+        id: &str,
+        name: &str,
+        args: &Value,
+        location: &Location,
+        overlaps: bool,
+    ) {
+        let index = self.calls.len();
         self.start_call(id, name, args, location, false, true);
+        if self.calls.len() == index {
+            return;
+        }
+        if overlaps
+            && self
+                .calls
+                .get(self.nested_batch_start)
+                .is_some_and(|c| c.nested)
+        {
+            self.calls[self.nested_batch_start].parallel = true;
+            self.calls[index].parallel = true;
+        } else {
+            self.nested_batch_start = index;
+        }
     }
 
     fn start_call(

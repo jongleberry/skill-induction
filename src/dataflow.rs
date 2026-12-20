@@ -138,6 +138,33 @@ pub fn codex_duration_ms(text: &str) -> Option<u64> {
     duration_ms(value.parse().ok()?)
 }
 
+// Seconds since the Unix epoch for a UTC RFC 3339 time such as `2026-12-12T08:31:45.183Z`.
+pub fn utc_seconds(text: &str) -> Option<f64> {
+    let (date, time) = text.strip_suffix('Z')?.split_once('T')?;
+    let mut date = date.splitn(3, '-').map(str::parse::<i64>);
+    let (year, month, day) = (date.next()?.ok()?, date.next()?.ok()?, date.next()?.ok()?);
+    let mut time = time.splitn(3, ':');
+    let hour: i64 = time.next()?.parse().ok()?;
+    let minute: i64 = time.next()?.parse().ok()?;
+    let second: f64 = time.next()?.parse().ok()?;
+    if !(1..=12).contains(&month)
+        || !(1..=31).contains(&day)
+        || !(0..24).contains(&hour)
+        || !(0..60).contains(&minute)
+        || !(0.0..61.0).contains(&second)
+    {
+        return None;
+    }
+    // Days from civil date, after Howard Hinnant's algorithm.
+    let year = if month <= 2 { year - 1 } else { year };
+    let era = year.div_euclid(400);
+    let year_of_era = year - era * 400;
+    let day_of_year = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    let days = era * 146_097 + day_of_era - 719_468;
+    Some((days * 86_400 + hour * 3_600 + minute * 60) as f64 + second)
+}
+
 pub fn duration_ms(seconds: f64) -> Option<u64> {
     (seconds.is_finite() && seconds >= 0.0 && seconds <= u32::MAX as f64)
         .then(|| (seconds * 1_000.0).round() as u64)
@@ -166,4 +193,22 @@ pub fn terminal_output(mut text: &str) -> &str {
         text = &text[line.len()..];
     }
     text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::utc_seconds;
+
+    #[test]
+    fn reads_utc_times_as_unix_seconds() {
+        assert_eq!(utc_seconds("1970-01-01T00:00:00Z"), Some(0.0));
+        assert_eq!(utc_seconds("2000-03-01T00:00:00Z"), Some(951_868_800.0));
+        assert_eq!(
+            utc_seconds("2026-12-12T08:31:45.183Z"),
+            Some(1_797_064_305.183)
+        );
+        assert_eq!(utc_seconds("2026-12-12T08:31:45+00:00"), None);
+        assert_eq!(utc_seconds("2026-13-12T08:31:45Z"), None);
+        assert_eq!(utc_seconds(""), None);
+    }
 }

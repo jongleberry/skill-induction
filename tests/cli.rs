@@ -1244,6 +1244,39 @@ fn code_mode_commands_are_sequential_and_a_failed_one_can_recover() {
 }
 
 #[test]
+fn overlapping_code_mode_commands_are_not_a_retry() {
+    let source = fixture("sessions/rollout-code-mode-retry-concurrent.jsonl");
+    let report = run(&["--input", source.to_str().unwrap()]);
+    // The same two commands logged one after the other are a retry; see the sequential fixture.
+    assert!(finding(&report, "retry").is_null());
+    assert_eq!(report["coverage"]["codex"]["calls"], 3);
+}
+
+#[test]
+fn overlapping_code_mode_commands_do_not_form_a_workflow() {
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["rollout-a.jsonl", "rollout-b.jsonl", "rollout-c.jsonl"] {
+        fs::copy(
+            fixture("sessions/rollout-code-mode-chain-concurrent.jsonl"),
+            dir.path().join(name),
+        )
+        .unwrap();
+    }
+    let report = run(&[
+        "--harness",
+        "codex",
+        "--input",
+        dir.path().to_str().unwrap(),
+    ]);
+    assert_eq!(report["coverage"]["codex"]["calls"], 9);
+    assert!(
+        workflows(&report)
+            .iter()
+            .all(|chain| chain["operations"] != serde_json::json!(["git status", "git diff"]))
+    );
+}
+
+#[test]
 fn a_code_mode_wrapper_is_not_a_step_in_repeated_workflows() {
     let dir = tempfile::tempdir().unwrap();
     for name in ["rollout-a.jsonl", "rollout-b.jsonl", "rollout-c.jsonl"] {
