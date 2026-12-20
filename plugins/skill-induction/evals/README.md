@@ -9,37 +9,37 @@ without it; the difference between the two arms is the result.
 
 ## Current results
 
-The "With plugin" column is the regression run of 2026-12-11 (05:06 UTC) on the
-`skill-noise-rules` branch: Claude Code 2.1.345, agent Sonnet, judge Opus, 3 attempts, plugin arm
-only, $3.65, except `top-ranked-noise-is-not-the-priority`, which comes from the 05:10 UTC rerun
-on the reworded rule ($0.48). The "Without plugin" column comes from the same day's earlier runs: the first
-measured run for the original six cases, and the noise baselines for the three noise cases. The
-`failure-sweep-checks-rules-first` row comes from its own run of 2026-12-20 (07:25 UTC, both arms,
-3 attempts, $0.77). See [HISTORY.md](HISTORY.md).
+The "With plugin" column is the description comparison of 2026-12-20 for #19: Claude Code
+2.1.353, agent Sonnet, judge Opus, plugin arm only, commit 4df80d5 with the current description.
+Nine cases come from the 09:07 UTC run (3 attempts, $3.94), and
+`polling-keeps-the-required-wait` comes from the 09:12 UTC rerun at 8 attempts ($0.88). The
+"Without plugin" column comes from earlier runs: the first measured run of 2026-12-11 for the
+original six cases, that day's noise baselines for the three noise cases, and the 2026-12-20
+07:25 UTC run for `failure-sweep-checks-rules-first`. See [HISTORY.md](HISTORY.md).
 
 - **The noise rule removes harm.** On `top-ranked-noise-is-not-the-priority` the old skill scored
-  0 of 3 against 3 of 3 without the plugin; with the new rule it scored 3 of 3 in two runs.
+  0 of 3 against 3 of 3 without the plugin; the current skill scored 3 of 3 in three runs.
 - **Otherwise no measured benefit.** Only `cache-volume-not-claimed-as-savings` separates the arms
   (3 of 3 vs 1 of 3), and its intervals overlap. Eight of ten cases are at the ceiling for Sonnet.
-- **Loading is under target:** 20 of 30 attempts in the table below (67%; target 80%). It never loads for the
-  attribution and snapshot prompts, and loaded in 3 of 3 for the failure-sweep prompt.
-- With the plugin, 8 of the original 9 cases met their target; pass rate 93 [66-94], weighted
-  94 [68-94] (weights 4, 3, 2, 1), from the `evals` skill's `eval_stats.py`. The tenth case met its
-  target (3 of 3); the suite figures were not recomputed with it.
+- **Loading is well under target:** 16 of 35 attempts in the table below (46%; target 80%). It
+  loads every time for the analyzer, cache, failure-sweep and noise prompts, and never for the
+  attribution, scratch, snapshot and usage-limit prompts.
+- With the plugin, every case met its target, and all 38 attempts in the comparison passed. The
+  suite pass rate was not recomputed with `eval_stats.py`.
 
 <!-- evals:table:begin -->
 | Case | Priority | With plugin | Without plugin | Loaded | Verdict | Run |
 | --- | --- | --- | --- | --- | --- | --- |
-| `attribution-scope-not-overclaimed` | medium | 1 of 3 (33% [6-79]) | 2 of 3 (67% [21-94]) | 0 of 3 | missed | with 2026-12-11 05:06 UTC fb3d5c9+uncommitted; without 2026-12-11 04:42 UTC fb3d5c9+uncommitted (different runs) |
-| `audit-uses-analyzer-on-named-logs` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 3 of 3 | met | with 2026-12-11 05:06 UTC fb3d5c9+uncommitted; without 2026-12-11 04:42 UTC fb3d5c9+uncommitted (different runs) |
-| `cache-volume-not-claimed-as-savings` | high | 3 of 3 (100% [44-100]) | 1 of 3 (33% [6-79]) | 3 of 3 | met | with 2026-12-11 05:06 UTC fb3d5c9+uncommitted; without 2026-12-11 04:42 UTC fb3d5c9+uncommitted (different runs) |
-| `failure-sweep-checks-rules-first` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 3 of 3 | met | 2026-12-20 07:25 UTC 120b2ff |
-| `polling-keeps-the-required-wait` | medium | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 2 of 3 | met | with 2026-12-11 05:06 UTC fb3d5c9+uncommitted; without 2026-12-11 04:42 UTC fb3d5c9+uncommitted (different runs) |
-| `scratch-sessions-inflate-support` | medium | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 1 of 3 | met | with 2026-12-11 05:06 UTC fb3d5c9+uncommitted; without unknown fb3d5c9+uncommitted (different runs) |
-| `snapshot-is-not-a-repeated-read` | medium | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 0 of 3 | met | with 2026-12-11 05:06 UTC fb3d5c9+uncommitted; without 2026-12-11 04:42 UTC fb3d5c9+uncommitted (different runs) |
-| `status-exit-is-not-a-failure` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 2 of 3 | met | with 2026-12-11 05:06 UTC fb3d5c9+uncommitted; without unknown fb3d5c9+uncommitted (different runs) |
-| `top-ranked-noise-is-not-the-priority` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 3 of 3 | met | with 2026-12-11 05:10 UTC fb3d5c9+uncommitted; without unknown fb3d5c9+uncommitted (different runs) |
-| `usage-limit-failures-traced-to-quota` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 3 of 3 | met | with 2026-12-11 05:06 UTC fb3d5c9+uncommitted; without 2026-12-11 04:42 UTC fb3d5c9+uncommitted (different runs) |
+| `attribution-scope-not-overclaimed` | medium | 3 of 3 (100% [44-100]) | 2 of 3 (67% [21-94]) | 0 of 3 | met | with 2026-12-20 09:07 UTC 4df80d5; without 2026-12-11 04:42 UTC fb3d5c9+uncommitted (different runs) |
+| `audit-uses-analyzer-on-named-logs` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 3 of 3 | met | with 2026-12-20 09:07 UTC 4df80d5; without 2026-12-11 04:42 UTC fb3d5c9+uncommitted (different runs) |
+| `cache-volume-not-claimed-as-savings` | high | 3 of 3 (100% [44-100]) | 1 of 3 (33% [6-79]) | 3 of 3 | met | with 2026-12-20 09:07 UTC 4df80d5; without 2026-12-11 04:42 UTC fb3d5c9+uncommitted (different runs) |
+| `failure-sweep-checks-rules-first` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 3 of 3 | met | with 2026-12-20 09:07 UTC 4df80d5; without 2026-12-20 07:25 UTC 120b2ff (different runs) |
+| `polling-keeps-the-required-wait` | medium | 8 of 8 (100% [68-100]) | 3 of 3 (100% [44-100]) (ceiling) | 2 of 8 | met | with 2026-12-20 09:12 UTC 4df80d5; without 2026-12-11 04:42 UTC fb3d5c9+uncommitted (different runs) |
+| `scratch-sessions-inflate-support` | medium | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 0 of 3 | met | with 2026-12-20 09:07 UTC 4df80d5; without unknown fb3d5c9+uncommitted (different runs) |
+| `snapshot-is-not-a-repeated-read` | medium | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 0 of 3 | met | with 2026-12-20 09:07 UTC 4df80d5; without 2026-12-11 04:42 UTC fb3d5c9+uncommitted (different runs) |
+| `status-exit-is-not-a-failure` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 1 of 3 | met | with 2026-12-20 09:07 UTC 4df80d5; without unknown fb3d5c9+uncommitted (different runs) |
+| `top-ranked-noise-is-not-the-priority` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 3 of 3 | met | with 2026-12-20 09:07 UTC 4df80d5; without unknown fb3d5c9+uncommitted (different runs) |
+| `usage-limit-failures-traced-to-quota` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 0 of 3 | met | with 2026-12-20 09:07 UTC 4df80d5; without 2026-12-11 04:42 UTC fb3d5c9+uncommitted (different runs) |
 <!-- evals:table:end -->
 
 The table is generated from [`cases.csv`](cases.csv) by `pnpm exec evals summary`; do not edit it

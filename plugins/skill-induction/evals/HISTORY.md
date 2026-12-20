@@ -2,6 +2,41 @@
 
 Newest first.
 
+## 2026-12-20: old vs new description (#19)
+
+- Question: does the description from #18 (which adds "run a failure sweep" and "pick which tool
+  failures to journal") change how often the skill loads? The skill body was the same in both
+  arms (commit 4df80d5); only the `description` line differed, and the old one ran uncommitted.
+  Claude Code 2.1.353, agent Sonnet, judge Opus, plugin arm only (`--ablation none`).
+- Full suite, 3 attempts per case: old description 09:03 UTC ($4.08), new 09:07 UTC ($3.94).
+  Every attempt in both runs passed (30 of 30 each). Loading:
+
+  | Case | Old | New |
+  | --- | --- | --- |
+  | `attribution-scope-not-overclaimed` | 0/3 | 0/3 |
+  | `audit-uses-analyzer-on-named-logs` | 3/3 | 3/3 |
+  | `cache-volume-not-claimed-as-savings` | 3/3 | 3/3 |
+  | `failure-sweep-checks-rules-first` | 0/3 | 3/3 |
+  | `polling-keeps-the-required-wait` | 3/3 | 0/3 |
+  | `scratch-sessions-inflate-support` | 0/3 | 0/3 |
+  | `snapshot-is-not-a-repeated-read` | 0/3 | 0/3 |
+  | `status-exit-is-not-a-failure` | 0/3 | 1/3 |
+  | `top-ranked-noise-is-not-the-priority` | 3/3 | 3/3 |
+  | `usage-limit-failures-traced-to-quota` | 0/3 | 0/3 |
+  | Total | 12/30 | 13/30 |
+
+- The polling drop (3/3 to 0/3) was checked with a rerun of that case at 8 attempts each: old
+  3/8 (09:10 UTC, $0.87), new 2/8 (09:12 UTC, $0.88), all 16 passed. Over all 11 attempts the
+  old description loaded 6 and the new one 2. At these sizes that difference is not significant,
+  so the run does not show a drop. It does not rule out a small one either.
+- Decision: keep the new description. It is the only one that loads for a failure sweep
+  (3/3 vs 0/3, and 3/3 in the earlier 07:25 UTC run), and no existing case lost loading in a way
+  the reruns confirmed. Loading outside the sweep case is unchanged at about 40%, well under the
+  80% target; the never-loading prompts (attribution, scratch, snapshot, usage-limit) are the
+  next thing to look at.
+- `cases.csv` holds the new-description rows: nine from the 09:07 UTC run and polling from the
+  09:12 UTC rerun. Total cost of the comparison: $9.77.
+
 ## 2026-12-20: failure-sweep trigger and case
 
 - `SKILL.md`: the description now names "run a failure sweep" and "pick which tool failures to
