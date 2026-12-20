@@ -1603,7 +1603,7 @@ fn polling_a_running_code_mode_script_is_part_of_the_script() {
     );
     let chains = chains(dir.path());
     // The script that ran no command is still a step; its poll is not.
-    assert!(chains.contains(&serde_json::json!(["exec", "git status"])));
+    assert!(chains.contains(&serde_json::json!(["view_image", "git status"])));
     assert!(
         chains
             .iter()
@@ -1618,7 +1618,7 @@ fn polling_a_running_code_mode_script_is_part_of_the_script() {
     ]);
     assert_eq!(
         finding(&report, "tool_dependency")["operations"],
-        serde_json::json!(["exec", "wait"])
+        serde_json::json!(["view_image", "wait"])
     );
 }
 
@@ -1666,4 +1666,26 @@ fn a_script_that_runs_no_command_is_a_step_of_its_own() {
         ],
     );
     assert!(chains(dir.path()).contains(&serde_json::json!(["exec", "git status"])));
+}
+
+#[test]
+fn a_script_that_calls_one_tool_is_labeled_with_that_tool() {
+    let dir = tempfile::tempdir().unwrap();
+    repeated_codex_turn(
+        dir.path(),
+        &[
+            script(
+                "poll",
+                "text(await tools.write_stdin({session_id: 7, chars: '', yield_time_ms: 1000}));",
+            ),
+            reply("poll", "Script completed"),
+            script(
+                "mixed",
+                "await tools.apply_patch(patch); await tools.view_image({path: 'a.png'});",
+            ),
+            reply("mixed", "Script completed"),
+        ],
+    );
+    // A script that only polls a shell session reads as the poll; one that mixes tools stays a script.
+    assert!(chains(dir.path()).contains(&serde_json::json!(["write_stdin", "exec"])));
 }

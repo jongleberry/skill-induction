@@ -91,6 +91,19 @@ fn unescape(literal: &str) -> String {
 static RUNNING_CELL: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\AScript running with cell ID (\S+)").unwrap());
 
+// A tool a code-mode script calls, such as `tools.write_stdin(` or `tools.apply_patch(`.
+static SCRIPT_TOOL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\btools\.(\w+)\s*\(").unwrap());
+
+// A code-mode script that calls one kind of tool, and runs no shell command, does what that tool
+// does, so it gets the label a direct call of the tool gets.
+fn script_tool(script: &str) -> Option<&str> {
+    let mut tools = SCRIPT_TOOL
+        .captures_iter(script)
+        .map(|captures| captures.get(1).unwrap().as_str());
+    let first = tools.next()?;
+    (first != "exec_command" && tools.all(|tool| tool == first)).then_some(first)
+}
+
 // Row times have millisecond precision, so a start this close to an earlier end is not an overlap.
 const OVERLAP_SLACK_SECONDS: f64 = 0.002;
 
@@ -554,6 +567,9 @@ impl Analysis {
             });
         self.in_flight += usize::from(!nested);
         let (operation, shell, search) = operation(name, args);
+        let operation = script
+            .and_then(script_tool)
+            .map_or(operation, str::to_owned);
         let escalation = claimed
             || args["sandbox_permissions"].as_str() == Some("require_escalated")
             || args["BypassSandbox"].as_bool() == Some(true);
