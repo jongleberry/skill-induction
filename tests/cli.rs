@@ -1689,3 +1689,33 @@ fn a_script_that_calls_one_tool_is_labeled_with_that_tool() {
     // A script that only polls a shell session reads as the poll; one that mixes tools stays a script.
     assert!(chains(dir.path()).contains(&serde_json::json!(["write_stdin", "exec"])));
 }
+
+#[test]
+fn a_late_command_belongs_to_the_script_that_started_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let timed = |row: Value, second: u32| {
+        let mut row = row;
+        row["timestamp"] = serde_json::json!(format!("2026-12-12T08:31:{second:02}.000Z"));
+        row
+    };
+    // Script one starts `git status` through a helper and returns; script two starts later; then
+    // `git status` ends, having started before script two did.
+    repeated_codex_turn(
+        dir.path(),
+        &[
+            timed(script("one", "await eval(load('run'))('git status');"), 0),
+            timed(reply("one", "Script completed"), 2),
+            timed(script("two", "await tools.apply_patch(patch);"), 5),
+            timed(reply("two", "Script completed"), 6),
+            code_mode_command("git status", 1.0, 9.0),
+        ],
+    );
+    let chains = chains(dir.path());
+    // Script one ran the command, so it is not a step; script two ran none, so it stays one.
+    assert!(chains.contains(&serde_json::json!(["apply_patch", "git status"])));
+    assert!(
+        chains
+            .iter()
+            .all(|chain| !chain.to_string().contains("exec"))
+    );
+}
