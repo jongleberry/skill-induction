@@ -1358,3 +1358,46 @@ fn a_session_line_printed_by_a_code_mode_command_is_not_a_receipt() {
         [serde_json::json!(["cargo test", "write_stdin"])]
     );
 }
+
+#[test]
+fn a_checkpoint_from_another_analyzer_version_reparses_every_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let transcripts = dir.path().join("projects");
+    fs::create_dir(&transcripts).unwrap();
+    for name in ["one.jsonl", "two.jsonl"] {
+        fs::copy(fixture("projects/claude.jsonl"), transcripts.join(name)).unwrap();
+    }
+    let state = dir.path().join("state.json");
+    let args = [
+        "--input",
+        transcripts.to_str().unwrap(),
+        "--harness",
+        "claude",
+        "--state",
+        state.to_str().unwrap(),
+    ];
+    let honest = run(&args);
+    assert_eq!(honest["coverage"]["claude"]["turns"], 2);
+
+    // Mark each cached summary so reuse and reparsing give different turn counts.
+    let text = fs::read_to_string(&state).unwrap();
+    let marked = text.replace("\"turns\":1,", "\"turns\":50,");
+    assert_ne!(marked, text);
+    fs::write(&state, &marked).unwrap();
+    assert_eq!(run(&args)["coverage"]["claude"]["turns"], 100);
+
+    // A checkpoint from a different analyzer version, or from before the field, is not reused.
+    let other = marked.replace("\"analyzer_version\":1,", "\"analyzer_version\":0,");
+    assert_ne!(other, marked);
+    let without = marked.replace("\"analyzer_version\":1,", "");
+    assert_ne!(without, marked);
+    for old in [other, without] {
+        fs::write(&state, old).unwrap();
+        assert_eq!(run(&args), honest);
+        assert!(
+            fs::read_to_string(&state)
+                .unwrap()
+                .contains("\"analyzer_version\":1,")
+        );
+    }
+}

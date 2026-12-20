@@ -748,3 +748,46 @@ fn a_code_mode_failure_that_prints_an_interruption_word_still_reaches_the_journa
         [("test".to_owned(), 1)]
     );
 }
+
+#[test]
+fn reports_from_different_analyzer_versions_are_not_merged() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    fs::write(dir.join("rules"), rules().to_string()).unwrap();
+    let row = json!({"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"verify build"},"id":"a"}]}});
+    let result = json!({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"a","is_error":true,"content":"Exit code 1\nboom"}]}});
+    fs::write(dir.join("calls.jsonl"), format!("{row}\n{result}")).unwrap();
+    for host in ["east", "west"] {
+        invoke(
+            dir,
+            &[
+                "--classifier",
+                "rules",
+                "--host",
+                host,
+                "--input",
+                "calls.jsonl",
+                "--harness",
+                "claude",
+                "--all",
+                "--report",
+                host,
+            ],
+            true,
+        );
+    }
+    let merge = ["--merge-failures", "east", "--merge-failures", "west"];
+    let combined: Value = serde_json::from_str(&invoke(dir, &merge, true)).unwrap();
+    assert_eq!(combined["journal_failures"][0]["occurrences"], 2);
+    assert_eq!(combined["analyzer_version"], 1);
+
+    let text = fs::read_to_string(dir.join("west")).unwrap();
+    for changed in [
+        text.replace("\"analyzer_version\":1,", "\"analyzer_version\":2,"),
+        text.replace("\"analyzer_version\":1,", ""),
+    ] {
+        assert_ne!(changed, text);
+        fs::write(dir.join("west"), changed).unwrap();
+        assert!(invoke(dir, &merge, false).contains("analyzer version"));
+    }
+}
