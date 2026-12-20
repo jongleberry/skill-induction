@@ -104,15 +104,24 @@ static INTERRUPT: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
+static NOISE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^(?:exit code\s+-?\d+$|\$\s|(?:\[?warn(?:ing)?\b|npm warn\b|⚠))").unwrap()
+});
+
 fn signature(error: &str) -> String {
-    let normalized = VARIABLE.replace_all(error, "#");
-    digest(
-        normalized
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ")
-            .as_bytes(),
-    )
+    let line = error
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty() && !NOISE.is_match(line))
+        .unwrap_or_default();
+    VARIABLE
+        .replace_all(line, "#")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(120)
+        .collect()
 }
 
 impl Rules {
@@ -140,7 +149,8 @@ impl Rules {
                 );
             }
         }
-        rules.id = digest(&bytes);
+        // Separate these summaries from older whole-error fingerprints.
+        rules.id = format!("first-line-v1:{}", digest(&bytes));
         Ok(rules)
     }
     pub fn check(&self) -> Result<()> {
@@ -215,7 +225,7 @@ impl Rules {
         exit_code: Option<i64>,
         error: &str,
         interrupted: bool,
-    ) -> Pattern {
+    ) -> (Pattern, Option<String>) {
         let server = tool
             .strip_prefix("functions.")
             .unwrap_or(tool)
@@ -240,10 +250,23 @@ impl Rules {
             error: error.chars().take(8192).collect(),
         };
         match self.decide(&f) {
-            (Some(label), _) => Pattern {
-                kind: Kind::Journal,
-                operations: vec![label, signature(&f.error)],
-            },
+            (Some(label), _) => {
+                let line = signature(&f.error);
+                let mut operations = vec![label];
+                let shell_line = if f.kind == Type::Mcp {
+                    operations.push(line);
+                    None
+                } else {
+                    (!line.is_empty()).then_some(line)
+                };
+                (
+                    Pattern {
+                        kind: Kind::Journal,
+                        operations,
+                    },
+                    shell_line,
+                )
+            }
             (_, word) => {
                 let kind = match f.kind {
                     Type::Shell => "shell",
@@ -255,10 +278,13 @@ impl Rules {
                 } else {
                     String::new()
                 };
-                Pattern {
-                    kind: Kind::Skipped,
-                    operations: vec![kind.into(), safe],
-                }
+                (
+                    Pattern {
+                        kind: Kind::Skipped,
+                        operations: vec![kind.into(), safe],
+                    },
+                    None,
+                )
             }
         }
     }

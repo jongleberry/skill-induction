@@ -83,17 +83,19 @@ fn classify_cache_and_merge() {
         (
             "Bash",
             "verify test",
-            "Exit code 1\nSECRET_OUTPUT /a/b 32 abcd0123 'value'",
+            "Exit code 1\n\n$ verify test\nwarning: SECRET_OUTPUT\nfailed   /a/b 32 abcd0123 'value'",
         ),
         (
             "Bash",
             "verify test",
-            "Exit code 2\nSECRET_OUTPUT /x/y 89 efab0123 'new'",
+            "Exit code 2\nfailed /x/y 89 efab0123 'new'\nSECRET_OUTPUT",
         ),
         ("Bash", "verify test", "Exit code 1\ndifferent"),
         ("Bash", "verify test", "Exit code 130"),
         ("Bash", "verify test", "denied"),
-        ("mcp__demo__read", "", "SECRET_OUTPUT"),
+        ("mcp__demo__read", "", "invalid argument\nSECRET_OUTPUT"),
+        ("mcp__demo__read", "", "invalid argument\nmore detail"),
+        ("mcp__demo__read", "", "missing field"),
         ("mcp__demo__read", "", "cancelled"),
         ("mcp__demo__read", "", "refused"),
         ("mcp__ignored__read", "", "error"),
@@ -135,7 +137,7 @@ fn classify_cache_and_merge() {
     };
     let a = scan("alpha");
     assert_eq!(a["journal_failures"].as_array().unwrap().len(), 3);
-    assert_eq!(a["journal_failures"][0]["occurrences"], 2);
+    assert_eq!(a["journal_failures"][0]["occurrences"], 3);
     assert_eq!(a["skipped_failures"][0]["occurrences"], 3);
     scan("beta");
     let merge = |host, ok| {
@@ -147,10 +149,18 @@ fn classify_cache_and_merge() {
     };
     let merged: Value = serde_json::from_str(&merge("beta", true)).unwrap();
     let g = &merged["journal_failures"][0];
-    assert_eq!(g["hosts"], json!({"alpha":2,"beta":2}));
+    assert_eq!(g["hosts"], json!({"alpha":3,"beta":3}));
+    assert_eq!(
+        g["top_errors"],
+        json!([{"line":"failed # # # #","occurrences":4},{"line":"different","occurrences":2}])
+    );
+    let mcp = &merged["journal_failures"][1];
+    assert_eq!(mcp["signature"], "invalid argument");
+    assert_eq!(mcp["occurrences"], 4);
+    assert_eq!(merged["journal_failures"][2]["signature"], "missing field");
     assert_eq!(g["sessions"], 2);
     assert_eq!(g["transcripts"], 2);
-    assert_eq!(g["models_by_harness"]["claude"]["models"]["tiny"], 4);
+    assert_eq!(g["models_by_harness"]["claude"]["models"]["tiny"], 6);
     assert_eq!(merged["skipped_failures"][0]["occurrences"], 6);
     assert!(merge("alpha", false).contains("distinct"));
     r["shell"]["journal"] = json!([]);
@@ -208,17 +218,62 @@ fn collects_native_results_across_harnesses() {
     assert_eq!(report["skipped_truncated"], true);
     assert_eq!(report["skipped_failures"].as_array().unwrap().len(), 10);
     let groups = report["journal_failures"].as_array().unwrap();
-    assert_eq!(groups.len(), 2, "{report}");
-    assert_eq!(groups[0]["occurrences"], 2);
-    assert_eq!(groups[1]["occurrences"], 2, "{groups:?}");
-    assert!(
-        groups
-            .iter()
-            .any(|g| g["harnesses"] == json!(["codex", "agy"]))
+    assert_eq!(groups.len(), 1, "{report}");
+    assert_eq!(groups[0]["occurrences"], 4);
+    assert_eq!(
+        groups[0]["harnesses"],
+        json!(["codex", "grok", "agy", "devin"])
     );
-    assert!(
-        groups
-            .iter()
-            .any(|g| g["harnesses"] == json!(["grok", "devin"]))
+    assert_eq!(groups[0]["examples"].as_array().unwrap().len(), 3);
+}
+
+#[test]
+fn merge_ranks_lines_across_hosts_before_limiting() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    fs::write(dir.join("rules"), rules().to_string()).unwrap();
+    for host in ["east", "west"] {
+        let mut rows = Vec::new();
+        for line in ["a", "b", "c", "d", "e", "shared"] {
+            let error = if line == "shared" {
+                "界".repeat(125)
+            } else {
+                format!("{host} {line}")
+            };
+            let id = rows.len().to_string();
+            rows.push(json!({"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"verify build"},"id":id}]}}).to_string());
+            rows.push(json!({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":id,"is_error":true,"content":format!("Exit code 1\n{error}")}]}}).to_string());
+        }
+        fs::write(dir.join("calls.jsonl"), rows.join("\n")).unwrap();
+        invoke(
+            dir,
+            &[
+                "--classifier",
+                "rules",
+                "--host",
+                host,
+                "--input",
+                "calls.jsonl",
+                "--harness",
+                "claude",
+                "--all",
+                "--report",
+                host,
+            ],
+            true,
+        );
+    }
+    let combined: Value = serde_json::from_str(&invoke(
+        dir,
+        &["--merge-failures", "east", "--merge-failures", "west"],
+        true,
+    ))
+    .unwrap();
+    let group = &combined["journal_failures"][0];
+    assert_eq!(group["top_errors"].as_array().unwrap().len(), 5);
+    assert_eq!(
+        group["top_errors"][0],
+        json!({"line":"界".repeat(120),"occurrences":2})
     );
+    assert!(group.get("additional_errors").is_none());
 }

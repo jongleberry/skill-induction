@@ -448,7 +448,7 @@ impl Analysis {
                 let mcp_error = call.tool.contains("mcp__")
                     && (text.starts_with("tool call error:") || meta["isError"] == true);
                 if failed || interrupted || mcp_error || code.is_some_and(|c| c != 0) {
-                    let pattern = policy.pattern(
+                    let (pattern, shell_line) = policy.pattern(
                         self.harness.unwrap(),
                         &call.tool,
                         call.shell.then_some(&call.target),
@@ -456,11 +456,11 @@ impl Analysis {
                         text,
                         interrupted,
                     );
-                    self.session
-                        .patterns
-                        .entry(pattern)
-                        .or_default()
-                        .add_attributed(&call.location, &call.context, 1, 0);
+                    let evidence = self.session.patterns.entry(pattern).or_default();
+                    evidence.add_attributed(&call.location, &call.context, 1, 0);
+                    if let Some(line) = shell_line {
+                        *evidence.shell_lines.entry(line).or_default() += 1;
+                    }
                 }
             }
             call.outcome = classify(text, failed, call.shell, call.search);

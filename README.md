@@ -35,7 +35,7 @@ The analyzer parallelizes work across transcript files and Devin session chains,
 | Antigravity CLI (`agy`) | `~/.gemini/antigravity-cli/conversations/*.db` | `steps.idx` |
 | Devin | `devin/cli/sessions.db` and `devin/cli/transcripts` under `~/.local/share` or `$XDG_DATA_HOME` | SQLite `message_nodes.node_id` scoped by session, or export `steps[].step_id` |
 
-Antigravity supports SQLite trajectory format 0. Legacy standalone `.pb` trajectories are reported as skipped. Devin reads each saved main chain and deduplicates matching exports. Grok prompt-only legacy histories contain insufficient tool evidence. Reports carry bounded examples and coverage counts. Raw prompts, arguments, and tool output stay in the source files. Paths and operation names can still contain local context.
+Antigravity supports SQLite trajectory format 0. Legacy standalone `.pb` trajectories are reported as skipped. Devin reads each saved main chain and deduplicates matching exports. Grok prompt-only legacy histories contain insufficient tool evidence. Reports carry bounded examples and coverage counts. Raw prompts, arguments and full tool output stay in the source files. Classifier reports and checkpoints include scrubbed first error lines. These lines, paths and operation names can still contain local context.
 
 ## Read the report
 
@@ -86,8 +86,8 @@ Version 1 uses Rust regexes. Unknown fields and invalid patterns fail loading. T
 
 The analyzer skips interruptions and other tools. MCP failures use the tool name unless the server or error is excluded. Shell failures need an exit code. The analyzer removes heredoc bodies, respects quotes, splits compound commands and strips leading assignments and configured wrappers. Exit, error, any-part and last-part exclusions take precedence. The first matching part wins, with journal rules tried in file order. Error matching uses the first 8,192 characters.
 
-- `journal_failures` includes every label and signature pair, ordered by occurrence count independently of `--limit`. The signature hashes the error after replacing numbers, hex hashes, paths and quoted values and collapsing whitespace. Use the host on each example to open its source. Review the evidence before journaling once per pattern.
-- `skipped_failures` shows the ten most frequent combinations of kind and first normalized command word. An empty word indicates no safe command name. Use `--all` to retain all counts for merging.
+- `journal_failures` lists all groups by occurrence count independently of `--limit`. Shell failures group by label. Each group lists up to five `top_errors` with counts. MCP failures group by label and readable `signature`. Both use the first nonblank line after skipping exit-code headers, `$ command` echoes and warnings. Numbers, hex hashes, paths and quoted values become `#`. Whitespace collapses and the result is limited to 120 characters. If no line remains, the MCP signature is empty and the shell occurrence contributes only to the group totals. Use the host on each example to open its source. Review the evidence before journaling once per pattern.
+- `skipped_failures` shows the ten most frequent combinations of kind and first normalized command word. An empty word indicates no safe command name. Use `--all` to retain all skipped counts and the remaining shell line counts in `additional_errors` for exact ranking across hosts.
 - Changing any rules file bytes, adding rules or removing them invalidates cached summaries. Merge takes one complete report per distinct host with the same classifier digest. It adds counts across hosts, treats their sessions and transcripts as separate and keeps up to three pointers per group. The combined file contains only the failure sections. Check coverage and skipped sources in each original report.
 
 ## Install the skill

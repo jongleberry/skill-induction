@@ -88,6 +88,8 @@ pub struct Example {
 
 #[derive(Default, Deserialize, Serialize)]
 pub struct Evidence {
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub shell_lines: BTreeMap<String, u64>,
     pub occurrences: u64,
     pub attempts: u64,
     pub uncached_input_tokens: u64,

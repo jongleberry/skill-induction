@@ -9,10 +9,21 @@ struct Pointer {
     example: Example,
 }
 
+#[derive(Deserialize, Serialize)]
+struct LineCount {
+    line: String,
+    occurrences: u64,
+}
+
 #[derive(Default, Deserialize, Serialize)]
 struct Group {
     label: String,
-    signature: String,
+    signature: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    top_errors: Vec<LineCount>,
+    // Only --all needs the tail to reconstruct exact global ranks.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    additional_errors: BTreeMap<String, u64>,
     occurrences: u64,
     sessions: u64,
     transcripts: u64,
@@ -37,10 +48,11 @@ pub struct Failures {
     journal_failures: Vec<Group>,
     skipped_failures: Vec<Skip>,
     skipped_truncated: bool,
+    errors_truncated: bool,
 }
 #[derive(Default)]
 pub(super) struct Collector {
-    groups: BTreeMap<(String, String), Group>,
+    groups: BTreeMap<(String, Option<String>), Group>,
     skips: BTreeMap<(String, String), u64>,
     last_path: BTreeMap<Pattern, PathBuf>,
     sessions: BTreeSet<(Pattern, Harness, String)>,
@@ -56,9 +68,12 @@ impl Collector {
         harness: Harness,
         host: &str,
     ) {
-        let key = (pattern.operations[0].clone(), pattern.operations[1].clone());
+        let label = pattern.operations[0].clone();
         if pattern.kind == Kind::Skipped {
-            *self.skips.entry(key).or_default() += evidence.occurrences;
+            *self
+                .skips
+                .entry((label, pattern.operations[1].clone()))
+                .or_default() += evidence.occurrences;
             return;
         }
         let mut a = Aggregate::default();
@@ -74,8 +89,10 @@ impl Collector {
                 .insert((pattern.clone(), harness, session.into())),
         );
         self.combine(Group {
-            label: key.0,
-            signature: key.1,
+            label,
+            signature: pattern.operations.get(1).cloned(),
+            top_errors: Vec::new(),
+            additional_errors: evidence.shell_lines.clone(),
             occurrences: a.occurrences,
             sessions,
             transcripts,
@@ -102,6 +119,13 @@ impl Collector {
             .or_default();
         dest.label = g.label;
         dest.signature = g.signature;
+        for (line, n) in g
+            .additional_errors
+            .into_iter()
+            .chain(g.top_errors.into_iter().map(|e| (e.line, e.occurrences)))
+        {
+            *dest.additional_errors.entry(line).or_default() += n;
+        }
         dest.sessions += g.sessions;
         dest.transcripts += g.transcripts;
         dest.occurrences += g.occurrences;
@@ -124,6 +148,24 @@ impl Collector {
 
     pub(super) fn finish(self, classifier_id: String, all: bool) -> Failures {
         let mut journal_failures: Vec<_> = self.groups.into_values().collect();
+        let mut errors_truncated = false;
+        for group in &mut journal_failures {
+            let mut lines: Vec<_> = std::mem::take(&mut group.additional_errors)
+                .into_iter()
+                .collect();
+            lines.sort_by_key(|(_, n)| Reverse(*n));
+            let mut ranked = lines.into_iter();
+            group.top_errors = ranked
+                .by_ref()
+                .take(5)
+                .map(|(line, occurrences)| LineCount { line, occurrences })
+                .collect();
+            if all {
+                group.additional_errors = ranked.collect();
+            } else {
+                errors_truncated |= ranked.len() > 0;
+            }
+        }
         journal_failures.sort_by_key(|g| Reverse(g.occurrences));
         let mut skipped_failures: Vec<_> = self
             .skips
@@ -144,6 +186,7 @@ impl Collector {
             journal_failures,
             skipped_failures,
             skipped_truncated,
+            errors_truncated,
         }
     }
 }
@@ -166,8 +209,8 @@ pub fn merge(paths: &[PathBuf]) -> Result<Failures> {
             "each report requires a distinct --host"
         );
         ensure!(
-            !failures.skipped_truncated,
-            "collect host reports with --all for complete skipped counts"
+            !failures.skipped_truncated && !failures.errors_truncated,
+            "collect host reports with --all for complete counts"
         );
         ensure!(
             id.get_or_insert_with(|| failures.classifier_id.clone()) == &failures.classifier_id,
