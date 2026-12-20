@@ -4,12 +4,17 @@ Newest first.
 
 ## 2026-12-19: per-arm run columns, not re-measured
 
-- Runner: `cases.csv` records each arm's run separately (`with_run_date`, `with_commit`,
-  `without_run_date`, `without_commit`) in place of one `run_date` and `commit`. A run without a
-  without-plugin arm (`--ablation none`) now leaves the earlier without-plugin counts, ceiling, and
-  run in the row, and the README table's Run cell names both runs and says "different runs" when
-  they differ. Existing rows copied their one run to both arms, which is what the README intro
-  already says for most of them; no measurement changed.
+- Runner: `cases.csv` records each arm's run separately (`with_run_at`, `with_commit`,
+  `without_run_at`, `without_commit`) in place of one `run_date` and `commit`; the run is the
+  results file's full start time plus the commit. A run without a without-plugin arm
+  (`--ablation none`) now leaves the earlier without-plugin counts, ceiling, and run in the row.
+  The README table's Run cell collapses to one run only when both arms share a start time and
+  commit; otherwise it names both and says "different runs".
+- Existing rows were migrated from their real runs, so no measurement changed. With-plugin:
+  the 05:06 UTC regression run, and the 05:10 UTC rerun for `top-ranked-noise-is-not-the-priority`.
+  Without-plugin: the first measured run (04:42:32 UTC) for the six original cases; `unknown` for
+  the three noise cases, whose baselines ran earlier the same day at a time not recorded. All were
+  commit `fb3d5c9+uncommitted`. Every row therefore reads as different runs.
 
 ## 2026-12-11: review fixes, not re-measured
 
