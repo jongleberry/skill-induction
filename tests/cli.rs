@@ -1242,3 +1242,38 @@ fn code_mode_commands_are_sequential_and_a_failed_one_can_recover() {
     );
     assert_eq!(retry["recovery"]["recovered"], 1);
 }
+
+#[test]
+fn a_code_mode_wrapper_is_not_a_step_in_repeated_workflows() {
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["rollout-a.jsonl", "rollout-b.jsonl", "rollout-c.jsonl"] {
+        fs::copy(
+            fixture("sessions/rollout-code-mode-chain.jsonl"),
+            dir.path().join(name),
+        )
+        .unwrap();
+    }
+    let report = run(&[
+        "--harness",
+        "codex",
+        "--input",
+        dir.path().to_str().unwrap(),
+    ]);
+    let chains = workflows(&report);
+    assert!(
+        chains
+            .iter()
+            .any(|chain| chain["operations"] == serde_json::json!(["git status", "git diff"]))
+    );
+    assert!(
+        report["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|finding| !finding["operations"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|operation| operation == "exec"))
+    );
+}

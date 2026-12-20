@@ -77,6 +77,7 @@ struct Call {
     escalation: bool,
     parallel: bool,
     nested: bool,
+    wrapper: bool,
     shell: bool,
     search: bool,
     signature: Option<Signature>,
@@ -421,6 +422,9 @@ impl Analysis {
         } else {
             self.batch_start = self.calls.len();
         }
+        if nested && let Some(wrapper) = self.calls.iter_mut().rev().find(|call| !call.nested) {
+            wrapper.wrapper = true;
+        }
         self.in_flight += usize::from(!nested);
         let (operation, shell, search) = operation(name, args);
         let escalation = args["sandbox_permissions"].as_str() == Some("require_escalated")
@@ -450,6 +454,7 @@ impl Analysis {
             escalation,
             parallel,
             nested,
+            wrapper: false,
             shell,
             search,
             signature,
@@ -712,6 +717,8 @@ impl Analysis {
                 );
             }
         }
+        // A code-mode wrapper and its commands are one action, so only the commands take part in sequences.
+        let calls: Vec<Call> = calls.into_iter().filter(|call| !call.wrapper).collect();
         let completed: Vec<_> = calls
             .iter()
             .filter(|call| call.outcome != Outcome::Pending)
