@@ -88,6 +88,7 @@ impl Call {
 #[derive(Default)]
 pub struct Analysis {
     pub session: Session,
+    pub harness: Option<crate::model::Harness>,
     calls: Vec<Call>,
     pending: HashMap<String, usize>,
     in_flight: usize,
@@ -109,7 +110,7 @@ struct UsageRecord {
     context: Attribution,
 }
 
-fn identifier(value: &str) -> bool {
+pub(crate) fn identifier(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 80
         && value.as_bytes()[0].is_ascii_alphabetic()
@@ -392,7 +393,7 @@ impl Analysis {
             .cloned();
         let signature = similar::signature(shell, &target, args);
         self.calls.push(Call {
-            tool: name.strip_prefix("functions.").unwrap_or(name).to_owned(),
+            tool: name.into(),
             operation,
             target,
             location: location.clone(),
@@ -413,20 +414,62 @@ impl Analysis {
     }
 
     pub fn result(&mut self, id: &str, text: &str, failed: bool) {
-        self.timed_result(id, text, failed, None);
+        self.timed_result(id, text, failed, None, &Value::Null);
     }
 
-    pub fn timed_result(&mut self, id: &str, text: &str, failed: bool, elapsed_ms: Option<u64>) {
+    pub fn timed_result(
+        &mut self,
+        id: &str,
+        text: &str,
+        failed: bool,
+        elapsed_ms: Option<u64>,
+        meta: &Value,
+    ) {
         if let Some(&index) = self.pending.get(id) {
             let call = &mut self.calls[index];
             if call.outcome == Outcome::Pending {
                 self.in_flight -= 1;
             }
-            call.outcome = classify(text, failed, call.shell, call.search);
             call.exit_code = exit_code(text);
+            if call.outcome == Outcome::Pending
+                && let Some(policy) = crate::classifier::POLICY.get()
+            {
+                let code = if call.shell {
+                    meta["exit_code"].as_i64().or(call.exit_code.map(i64::from))
+                } else {
+                    None
+                };
+                let interrupted = meta["interrupted"] == true
+                    || meta["is_interrupt"] == true
+                    || matches!(
+                        meta["status"].as_str(),
+                        Some("cancelled" | "canceled" | "aborted" | "interrupted")
+                    );
+                let mcp_error = call.tool.contains("mcp__")
+                    && (text.starts_with("tool call error:") || meta["isError"] == true);
+                if failed || interrupted || mcp_error || code.is_some_and(|c| c != 0) {
+                    let pattern = policy.pattern(
+                        self.harness.unwrap(),
+                        &call.tool,
+                        call.shell.then_some(&call.target),
+                        code,
+                        text,
+                        interrupted,
+                    );
+                    self.session
+                        .patterns
+                        .entry(pattern)
+                        .or_default()
+                        .add_attributed(&call.location, &call.context, 1, 0);
+                }
+            }
+            call.outcome = classify(text, failed, call.shell, call.search);
             call.elapsed_ms = elapsed_ms.or(call.elapsed_ms);
             if call.outcome == Outcome::Success
-                && let Some(resource) = dataflow::receipt(&call.tool, text)
+                && let Some(resource) = dataflow::receipt(
+                    call.tool.strip_prefix("functions.").unwrap_or(&call.tool),
+                    text,
+                )
             {
                 self.producers.insert(
                     resource.clone(),

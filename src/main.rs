@@ -1,5 +1,6 @@
 mod analyze;
 mod attribution;
+mod classifier;
 mod dataflow;
 mod json;
 mod model;
@@ -39,6 +40,15 @@ impl From<Agent> for Harness {
 #[derive(Parser)]
 #[command(version, about)]
 struct Cli {
+    /// Version 1 JSON rules for journal-worthy failures.
+    #[arg(long)]
+    classifier: Option<PathBuf>,
+    /// Check every classifier case and exit without scanning.
+    #[arg(long, requires = "classifier")]
+    check_classifier: bool,
+    /// Combine failure sections from distinct hosts. Repeat for each report.
+    #[arg(long,conflicts_with_all=["classifier","input","state","host","harness"])]
+    merge_failures: Vec<PathBuf>,
     /// File or directory to scan. Repeat to scan multiple paths.
     #[arg(long)]
     input: Vec<PathBuf>,
@@ -87,6 +97,17 @@ fn output_path(path: &Path) -> Result<PathBuf> {
 }
 
 fn run(cli: Cli) -> Result<()> {
+    if !cli.merge_failures.is_empty() {
+        return output(cli.report, &report::merge(&cli.merge_failures)?);
+    }
+    if let Some(path) = &cli.classifier {
+        let rules = classifier::Rules::load(path)?;
+        if cli.check_classifier {
+            return rules.check();
+        }
+        classifier::POLICY.set(rules).ok().unwrap();
+    }
+    let classifier_path = cli.classifier.as_deref().map(output_path).transpose()?;
     let mut discovery = Discovery::discover(&cli.input, cli.harness.map(Into::into))?;
     let state = cli.state.as_deref().map(output_path).transpose()?;
     let report = cli.report.as_deref().map(output_path).transpose()?;
@@ -98,7 +119,8 @@ fn run(cli: Cli) -> Result<()> {
             .file_name()
             .and_then(|name| name.to_str())
             .unwrap_or_default();
-        if discovery.inputs.contains_key(path)
+        if classifier_path.as_ref() == Some(path)
+            || discovery.inputs.contains_key(path)
             || matches!(name, "events.jsonl" | "usage.json")
             || name.ends_with(".db-wal")
             || name.ends_with(".db-shm")
@@ -132,15 +154,19 @@ fn run(cli: Cli) -> Result<()> {
         cli.all,
         cli.exclude_temporary,
     );
+    output(report, &summary)?;
+    if let Some(path) = state {
+        State::store(&path, entries).with_context(|| format!("write {}", path.display()))?;
+    }
+    Ok(())
+}
+fn output(report: Option<PathBuf>, summary: &impl serde::Serialize) -> Result<()> {
     if let Some(path) = report {
         scan::write_json(&path, &summary).with_context(|| format!("write {}", path.display()))?;
     } else {
         let mut stdout = io::stdout().lock();
         serde_json::to_writer(&mut stdout, &summary)?;
         stdout.write_all(b"\n")?;
-    }
-    if let Some(path) = state {
-        State::store(&path, entries).with_context(|| format!("write {}", path.display()))?;
     }
     Ok(())
 }

@@ -321,6 +321,8 @@ fn verified_stamps(before: Vec<Option<Stamp>>, after: Vec<Option<Stamp>>) -> Vec
 #[derive(Deserialize, Serialize)]
 pub struct State {
     version: u32,
+    #[serde(default)]
+    classifier: Option<String>,
     entries: Entries,
 }
 
@@ -341,7 +343,11 @@ impl State {
                 state.version
             );
         }
-        Ok(state.entries)
+        Ok(if state.classifier == crate::classifier::fingerprint() {
+            state.entries
+        } else {
+            Entries::new()
+        })
     }
 
     pub fn store(path: &Path, entries: Entries) -> Result<()> {
@@ -349,6 +355,7 @@ impl State {
             path,
             &Self {
                 version: Self::VERSION,
+                classifier: crate::classifier::fingerprint(),
                 entries,
             },
         )

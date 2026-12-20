@@ -1,5 +1,7 @@
+mod failures;
 use crate::model::{Evidence, Example, Harness, Kind, Pattern};
 use crate::scan::{Entries, Format};
+pub use failures::merge;
 use serde::Serialize;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
@@ -31,7 +33,7 @@ struct Aggregate {
     recovery: Recovery,
 }
 
-#[derive(Default, Serialize)]
+#[derive(Default, Serialize, serde::Deserialize)]
 struct ModelCounts {
     models: BTreeMap<String, u64>,
     unknown_occurrences: u64,
@@ -174,6 +176,8 @@ pub struct Report {
     skipped_source_examples: Vec<(PathBuf, String)>,
     matched_patterns: usize,
     findings: Vec<Finding>,
+    #[serde(flatten)]
+    failures: Option<failures::Failures>,
 }
 
 pub fn build(
@@ -184,6 +188,7 @@ pub fn build(
     all: bool,
     exclude_temporary: bool,
 ) -> Report {
+    let mut failures = failures::Collector::default();
     let mut coverage = BTreeMap::<Harness, Coverage>::new();
     let mut aggregate = BTreeMap::<Pattern, Aggregate>::new();
     // One Devin session can exist as both native history and an exported copy.
@@ -217,7 +222,16 @@ pub fn build(
             stats.usage_records += session.usage_records;
             let mut sandbox_seen = false;
             for (pattern, evidence) in &session.patterns {
-                if pattern.kind == Kind::Sandbox {
+                if pattern.kind.weight().is_none() {
+                    failures.add(
+                        pattern,
+                        evidence,
+                        path,
+                        &session.id,
+                        harness,
+                        host.as_deref().unwrap_or("unknown"),
+                    );
+                } else if pattern.kind == Kind::Sandbox {
                     let group = Pattern {
                         kind: Kind::Sandbox,
                         operations: vec![],
@@ -277,7 +291,7 @@ pub fn build(
                 finding.sessions * impact.median_attempts.min(8)
                     + u64::from((impact.observed_ms / 1000 + 1).ilog2())
             });
-            let score = pattern.kind.weight()
+            let score = pattern.kind.weight()?
                 * (finding.sessions * 2
                     + u64::from(finding.occurrences.max(1).ilog2())
                     + 1
@@ -342,6 +356,7 @@ pub fn build(
     findings.truncate(limit);
     Report {
         schema_version: 4,
+        failures: crate::classifier::fingerprint().map(|id| failures.finish(id, all)),
         host,
         coverage,
         skipped_sources: issues.len(),

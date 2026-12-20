@@ -52,6 +52,44 @@ Each finding lists harnesses and occurrence counts for models recorded in those 
 
 Cache findings count reported uncached input tokens when a subsequent comparable request has a sharply lower cache read. Some providers expose request metrics and Grok exposes turn totals. A cache signal can reflect expiry or a context change, so report the token count as observed volume. Use `--all` to include low-frequency groups and `--limit` to choose the report size.
 
+## Find journal-worthy failures
+
+Run the rules file’s own cases before collecting reports. Use a unique host label and one local checkpoint per machine. Copy only the reports to the machine combining them.
+
+```sh
+rules="$HOME/machines/agents/failures/classifier.json"
+skill-induction --classifier "$rules" --check-classifier
+skill-induction --classifier "$rules" --host laptop --all --state laptop.state --report laptop.json
+skill-induction --merge-failures laptop.json --merge-failures desktop.json --report combined.json
+```
+
+Version 1 uses Rust regexes. Unknown fields and invalid patterns fail loading. The following minimal file journals a failing check and MCP errors outside the excluded server. Keep captures limited to operation names since labels appear in reports.
+
+```json
+{
+  "version": 1,
+  "normalize": { "wrappers": ["env"], "wrappers_with_value": ["timeout"], "wrapper_prefixes": ["pkg exec"] },
+  "shell": {
+    "skip_exit_codes": [130],
+    "skip_error_patterns": ["permission denied"],
+    "skip_if_any_part": ["^status( |$)"],
+    "skip_if_last_part": ["^grep( |$)"],
+    "journal": [{ "pattern": "^verify (?P<job>test|build)( |$)", "label": "verify {job}" }]
+  },
+  "mcp": { "skip_servers": ["browser"], "skip_error_patterns": [] },
+  "cases": [
+    { "name": "wrapped build", "failure": { "kind": "shell", "command": "pkg exec verify build", "exit_code": 1 }, "label": "verify build" },
+    { "name": "cancelled", "failure": { "kind": "mcp", "tool": "mcp__docs__find", "mcp_server": "docs", "interrupted": true }, "label": null }
+  ]
+}
+```
+
+The analyzer skips interruptions and other tools. MCP failures use the tool name unless the server or error is excluded. Shell failures need an exit code. The analyzer removes heredoc bodies, respects quotes, splits compound commands and strips leading assignments and configured wrappers. Exit, error, any-part and last-part exclusions take precedence. The first matching part wins, with journal rules tried in file order. Error matching uses the first 8,192 characters.
+
+- `journal_failures` includes every label and signature pair, ordered by occurrence count independently of `--limit`. The signature hashes the error after replacing numbers, hex hashes, paths and quoted values and collapsing whitespace. Use the host on each example to open its source. Review the evidence before journaling once per pattern.
+- `skipped_failures` shows the ten most frequent combinations of kind and first normalized command word. An empty word indicates no safe command name. Use `--all` to retain all counts for merging.
+- Changing any rules file bytes, adding rules or removing them invalidates cached summaries. Merge takes one complete report per distinct host with the same classifier digest. It adds counts across hosts, treats their sessions and transcripts as separate and keeps up to three pointers per group. The combined file contains only the failure sections. Check coverage and skipped sources in each original report.
+
 ## Install the skill
 
 For a local Claude Code run, use `claude --plugin-dir ./plugins/skill-induction`. Install the analyzer separately so it is on `PATH`.

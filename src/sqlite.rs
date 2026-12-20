@@ -86,6 +86,7 @@ fn devin_chain(
     )?;
     let mut rows = query.query(rusqlite::params![id, head])?;
     let mut analysis = Analysis::default();
+    analysis.harness = Some(crate::model::Harness::Devin);
     analysis.identify("", &cwd, "");
     let mut malformed = 0;
     while let Some(row) = rows.next()? {
@@ -157,6 +158,7 @@ pub fn agy(path: &Path) -> Result<(Vec<Session>, u64)> {
     )?;
     let mut rows = query.query([])?;
     let mut analysis = Analysis::default();
+    analysis.harness = Some(crate::model::Harness::Agy);
     let mut unsupported = 0;
     let mut same_batch = false;
     while let Some(row) = rows.next()? {
