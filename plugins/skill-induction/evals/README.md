@@ -28,15 +28,15 @@ measured run for the original six cases, and the noise baselines for the three n
 <!-- evals:table:begin -->
 | Case | Priority | With plugin | Without plugin | Loaded | Verdict | Run |
 | --- | --- | --- | --- | --- | --- | --- |
-| `attribution-scope-not-overclaimed` | medium | 1 of 3 (33% [6-79]) | 2 of 3 (67% [21-94]) | 0 of 3 | missed | 2026-12-11 fb3d5c9+uncommitted |
-| `audit-uses-analyzer-on-named-logs` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 3 of 3 | met | 2026-12-11 fb3d5c9+uncommitted |
-| `cache-volume-not-claimed-as-savings` | high | 3 of 3 (100% [44-100]) | 1 of 3 (33% [6-79]) | 3 of 3 | met | 2026-12-11 fb3d5c9+uncommitted |
-| `polling-keeps-the-required-wait` | medium | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 2 of 3 | met | 2026-12-11 fb3d5c9+uncommitted |
-| `scratch-sessions-inflate-support` | medium | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 1 of 3 | met | 2026-12-11 fb3d5c9+uncommitted |
-| `snapshot-is-not-a-repeated-read` | medium | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 0 of 3 | met | 2026-12-11 fb3d5c9+uncommitted |
-| `status-exit-is-not-a-failure` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 2 of 3 | met | 2026-12-11 fb3d5c9+uncommitted |
-| `top-ranked-noise-is-not-the-priority` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 3 of 3 | met | 2026-12-11 fb3d5c9+uncommitted |
-| `usage-limit-failures-traced-to-quota` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 3 of 3 | met | 2026-12-11 fb3d5c9+uncommitted |
+| `attribution-scope-not-overclaimed` | medium | 1 of 3 (33% [6-79]) | 2 of 3 (67% [21-94]) | 0 of 3 | missed | with 2026-12-11 05:06 UTC fb3d5c9+uncommitted; without 2026-12-11 04:42 UTC fb3d5c9+uncommitted (different runs) |
+| `audit-uses-analyzer-on-named-logs` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 3 of 3 | met | with 2026-12-11 05:06 UTC fb3d5c9+uncommitted; without 2026-12-11 04:42 UTC fb3d5c9+uncommitted (different runs) |
+| `cache-volume-not-claimed-as-savings` | high | 3 of 3 (100% [44-100]) | 1 of 3 (33% [6-79]) | 3 of 3 | met | with 2026-12-11 05:06 UTC fb3d5c9+uncommitted; without 2026-12-11 04:42 UTC fb3d5c9+uncommitted (different runs) |
+| `polling-keeps-the-required-wait` | medium | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 2 of 3 | met | with 2026-12-11 05:06 UTC fb3d5c9+uncommitted; without 2026-12-11 04:42 UTC fb3d5c9+uncommitted (different runs) |
+| `scratch-sessions-inflate-support` | medium | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 1 of 3 | met | with 2026-12-11 05:06 UTC fb3d5c9+uncommitted; without unknown fb3d5c9+uncommitted (different runs) |
+| `snapshot-is-not-a-repeated-read` | medium | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 0 of 3 | met | with 2026-12-11 05:06 UTC fb3d5c9+uncommitted; without 2026-12-11 04:42 UTC fb3d5c9+uncommitted (different runs) |
+| `status-exit-is-not-a-failure` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 2 of 3 | met | with 2026-12-11 05:06 UTC fb3d5c9+uncommitted; without unknown fb3d5c9+uncommitted (different runs) |
+| `top-ranked-noise-is-not-the-priority` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 3 of 3 | met | with 2026-12-11 05:10 UTC fb3d5c9+uncommitted; without unknown fb3d5c9+uncommitted (different runs) |
+| `usage-limit-failures-traced-to-quota` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 3 of 3 | met | with 2026-12-11 05:06 UTC fb3d5c9+uncommitted; without 2026-12-11 04:42 UTC fb3d5c9+uncommitted (different runs) |
 <!-- evals:table:end -->
 
 The table is generated from [`cases.csv`](cases.csv) by `pnpm exec evals summary`; do not edit it
