@@ -21,7 +21,7 @@ skill-induction --state ./local-audit.checkpoint --report ./local-audit.json
 
 Use `--exclude TEXT` to skip sources whose path contains the text, and `--exclude-temporary` to leave out sessions whose working directory is under `/tmp` or the macOS temporary folders, such as eval runs and scratch work.
 
-Use `--modified-since UNIX_SECONDS` for an explicit modification-time cutoff. Use the same scope and state path on each incremental run. The checkpoint stores a version, source paths, file identities and timestamps, and per-source pattern summaries. Unchanged sources reuse their summaries. Changed sources are read again so turns and call pairs that cross the previous file boundary remain intact. Deleted or out-of-scope sources drop out. Version 7 checkpoints include model and repository attribution and whether each session ran in a temporary directory. Use a fresh state path when upgrading from an older version. Use one writer per checkpoint. Both output files are written by atomic replacement.
+Use `--modified-since UNIX_SECONDS` for an explicit modification-time cutoff. Use the same scope and state path on each incremental run. The checkpoint stores a version, source paths, file identities and timestamps, and per-source pattern summaries. Unchanged sources reuse their summaries. Changed sources are read again so turns and call pairs that cross the previous file boundary remain intact. Deleted or out-of-scope sources drop out. Version 7 checkpoints include model and repository attribution and whether each session ran in a temporary directory. Use a fresh state path when upgrading from an older version. When rolling back to a binary without classifier support, use a fresh `--state` path. Older readers cannot decode the new failure patterns even with the same checkpoint version. Use one writer per checkpoint. Both output files are written by atomic replacement.
 
 The analyzer parallelizes work across transcript files and Devin session chains, then sorts and ranks the result deterministically. `--jobs 1` produces the same report for the same source snapshots. Active transcripts may change during a scan. A changed source is eligible for reread the next time.
 
@@ -35,7 +35,7 @@ The analyzer parallelizes work across transcript files and Devin session chains,
 | Antigravity CLI (`agy`) | `~/.gemini/antigravity-cli/conversations/*.db` | `steps.idx` |
 | Devin | `devin/cli/sessions.db` and `devin/cli/transcripts` under `~/.local/share` or `$XDG_DATA_HOME` | SQLite `message_nodes.node_id` scoped by session, or export `steps[].step_id` |
 
-Antigravity supports SQLite trajectory format 0. Legacy standalone `.pb` trajectories are reported as skipped. Devin reads each saved main chain and deduplicates matching exports. Grok prompt-only legacy histories contain insufficient tool evidence. Reports carry bounded examples and coverage counts. Raw prompts, arguments, and tool output stay in the source files. Paths and operation names can still contain local context.
+Antigravity supports SQLite trajectory format 0. Legacy standalone `.pb` trajectories are reported as skipped. Devin reads each saved main chain and deduplicates matching exports. Grok prompt-only legacy histories contain insufficient tool evidence. Reports carry bounded examples and coverage counts. Raw prompts, arguments and full tool output stay in the source files. Classifier reports and checkpoints include scrubbed first error lines. These lines, paths and operation names can still contain local context.
 
 ## Read the report
 
@@ -51,6 +51,44 @@ The `repeated_workflow` finding counts contiguous chains of two to six successfu
 Each finding lists harnesses and occurrence counts for models recorded in those harnesses. Attribution uses the context of the source pointer. An unknown count covers records without a model label. Repository attribution uses a recorded Git remote or the origin of a local checkout. A finding names a single repository when every occurrence resolves to that repository. Repository counts and unknown occurrences distinguish multi-repo evidence from missing metadata.
 
 Cache findings count reported uncached input tokens when a subsequent comparable request has a sharply lower cache read. Some providers expose request metrics and Grok exposes turn totals. A cache signal can reflect expiry or a context change, so report the token count as observed volume. Use `--all` to include low-frequency groups and `--limit` to choose the report size.
+
+## Find journal-worthy failures
+
+Run the rules file’s own cases before collecting reports. Use a unique host label and one local checkpoint per machine. Copy only the reports to the machine combining them.
+
+```sh
+rules="$HOME/machines/agents/failures/classifier.json"
+skill-induction --classifier "$rules" --check-classifier
+skill-induction --classifier "$rules" --host laptop --all --state laptop.state --report laptop.json
+skill-induction --merge-failures laptop.json --merge-failures desktop.json --report combined.json
+```
+
+Version 1 uses Rust regexes. Unknown fields and invalid patterns fail loading. The following minimal file journals a failing check and MCP errors outside the excluded server. Keep captures limited to operation names since labels appear in reports.
+
+```json
+{
+  "version": 1,
+  "normalize": { "wrappers": ["env"], "wrappers_with_value": ["timeout"], "wrapper_prefixes": ["pkg exec"] },
+  "shell": {
+    "skip_exit_codes": [130],
+    "skip_error_patterns": ["permission denied"],
+    "skip_if_any_part": ["^status( |$)"],
+    "skip_if_last_part": ["^grep( |$)"],
+    "journal": [{ "pattern": "^verify (?P<job>test|build)( |$)", "label": "verify {job}" }]
+  },
+  "mcp": { "skip_servers": ["browser"], "skip_error_patterns": [] },
+  "cases": [
+    { "name": "wrapped build", "failure": { "kind": "shell", "command": "pkg exec verify build", "exit_code": 1 }, "label": "verify build" },
+    { "name": "cancelled", "failure": { "kind": "mcp", "tool": "mcp__docs__find", "mcp_server": "docs", "interrupted": true }, "label": null }
+  ]
+}
+```
+
+The analyzer skips interruptions and other tools. MCP failures use the tool name unless the server or error is excluded. Shell failures need an exit code. The analyzer removes heredoc bodies, respects quotes, splits compound commands and strips leading assignments and configured wrappers. Exit, error, any-part and last-part exclusions take precedence. The first matching part wins, with journal rules tried in file order. Error matching uses the first 8,192 characters. For a running Codex command, the launch and all polls share this budget after result headers are removed. The final exit is attributed to the original command.
+
+- `journal_failures` lists all groups by occurrence count independently of `--limit`. Shell failures group by label. Each group lists up to five `top_errors` with counts. MCP failures group by label and readable `signature`. Both use the first nonblank line after skipping exit-code headers, `$ command` echoes and warnings. Numbers, hex hashes, paths and quoted values become `#`. Whitespace collapses and the result is limited to 120 characters. If no line remains, the MCP signature is empty and the shell occurrence contributes only to the group totals. Use the host on each example to open its source. Review the evidence before journaling once per pattern.
+- `skipped_failures` shows the ten most frequent combinations of kind and first normalized command word. An empty word indicates no safe command name. Use `--all` to retain all skipped counts and the remaining shell line counts in `additional_errors` for exact ranking across hosts.
+- Changing any rules file bytes, adding rules or removing them invalidates cached summaries. Merge takes one complete report per distinct host with the same classifier digest. It adds counts across hosts, treats their sessions and transcripts as separate and keeps up to three pointers per group. The combined file contains only the failure sections. Check coverage and skipped sources in each original report.
 
 ## Install the skill
 

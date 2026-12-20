@@ -1,5 +1,5 @@
 use crate::analyze::Analysis;
-use crate::model::{Location, Session};
+use crate::model::{Harness, Location, Session};
 use anyhow::{Context, Result};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -72,6 +72,11 @@ pub enum JsonFormat {
 
 pub fn transcript(path: &Path, harness: JsonFormat) -> Result<(Vec<Session>, u64)> {
     let mut analysis = Analysis::default();
+    analysis.harness = Some(match harness {
+        JsonFormat::Claude => Harness::Claude,
+        JsonFormat::Codex => Harness::Codex,
+        JsonFormat::Grok => Harness::Grok,
+    });
     let mut session = if harness == JsonFormat::Grok {
         path.parent()
             .and_then(Path::file_name)
@@ -189,10 +194,12 @@ fn claude(analysis: &mut Analysis, row: &Value, location: &Location) {
                 analysis.user();
             }
             for block in items(content).filter(|block| block["type"] == "tool_result") {
-                analysis.result(
+                analysis.timed_result(
                     string(block, "tool_use_id"),
                     &text(&block["content"]),
                     reported_failure(block),
+                    None,
+                    block,
                 );
             }
         }
@@ -336,7 +343,7 @@ fn codex(
                     .as_f64()?;
                 crate::dataflow::duration_ms(end - start?)
             });
-            analysis.timed_result(id, &message, reported_failure(output), recorded);
+            analysis.timed_result(id, &message, reported_failure(output), recorded, output);
         }
         _ => {}
     }
@@ -379,6 +386,7 @@ fn grok(
                 &text(&row["content"]),
                 outcome.is_some_and(|value| value.failed) || reported_failure(row),
                 outcome.and_then(|value| value.elapsed_ms),
+                row,
             );
         }
         _ => {}
@@ -414,10 +422,12 @@ pub fn devin_message(analysis: &mut Analysis, row: &Value, location: &Location) 
                 false,
             );
         }
-        "tool" => analysis.result(
+        "tool" => analysis.timed_result(
             string(row, "tool_call_id"),
             &text(&row["content"]),
             reported_failure(&metadata["extensions"]["chisel/tool_result_meta"]),
+            None,
+            &metadata["extensions"]["chisel/tool_result_meta"],
         ),
         _ => {}
     }
@@ -430,6 +440,7 @@ pub fn devin_export(path: &Path) -> Result<(Vec<Session>, u64)> {
         .context("missing Devin session ID")?;
     root["steps"].as_array().context("missing Devin steps")?;
     let mut analysis = Analysis::default();
+    analysis.harness = Some(Harness::Devin);
     analysis.identify(
         string(&root["agent"], "model_name"),
         string(&root, "working_directory"),
@@ -456,10 +467,12 @@ pub fn devin_export(path: &Path) -> Result<(Vec<Session>, u64)> {
                     );
                 }
                 for result in items(&row["observation"]["results"]) {
-                    analysis.result(
+                    analysis.timed_result(
                         string(result, "source_call_id"),
                         &text(&result["content"]),
                         reported_failure(result),
+                        None,
+                        result,
                     );
                 }
                 add_usage(

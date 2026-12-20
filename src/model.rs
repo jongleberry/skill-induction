@@ -26,6 +26,8 @@ pub enum Location {
 #[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
+    Journal,
+    Skipped,
     MissingCli,
     BadParameters,
     MissingInput,
@@ -44,8 +46,10 @@ pub enum Kind {
 }
 
 impl Kind {
-    pub fn weight(&self) -> u64 {
-        match self {
+    /// Classifier groups have their own report section and no friction score.
+    pub fn weight(&self) -> Option<u64> {
+        Some(match self {
+            Self::Journal | Self::Skipped => return None,
             Self::TurnFailure => 9,
             Self::MissingCli | Self::BadParameters => 6,
             Self::Sandbox | Self::Retry | Self::NearRetry | Self::Cycle => 4,
@@ -55,7 +59,7 @@ impl Kind {
             | Self::ToolDependency
             | Self::ParallelCandidate
             | Self::HarnessStop => 1,
-        }
+        })
     }
     pub fn measures_recovery(&self) -> bool {
         matches!(self, Self::Retry | Self::NearRetry | Self::Cycle)
@@ -84,6 +88,8 @@ pub struct Example {
 
 #[derive(Default, Deserialize, Serialize)]
 pub struct Evidence {
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub shell_lines: BTreeMap<String, u64>,
     pub occurrences: u64,
     pub attempts: u64,
     pub uncached_input_tokens: u64,

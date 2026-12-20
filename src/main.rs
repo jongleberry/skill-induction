@@ -1,5 +1,6 @@
 mod analyze;
 mod attribution;
+mod classifier;
 mod dataflow;
 mod json;
 mod model;
@@ -39,6 +40,15 @@ impl From<Agent> for Harness {
 #[derive(Parser)]
 #[command(version, about)]
 struct Cli {
+    /// Version 1 JSON rules for journal-worthy failures.
+    #[arg(long)]
+    classifier: Option<PathBuf>,
+    /// Check every classifier case and exit without scanning.
+    #[arg(long, requires = "classifier")]
+    check_classifier: bool,
+    /// Combine failure sections from distinct hosts. Repeat for each report.
+    #[arg(long,conflicts_with_all=["classifier","input","state","host","harness"])]
+    merge_failures: Vec<PathBuf>,
     /// File or directory to scan. Repeat to scan multiple paths.
     #[arg(long)]
     input: Vec<PathBuf>,
@@ -86,25 +96,57 @@ fn output_path(path: &Path) -> Result<PathBuf> {
         .join(name))
 }
 
+fn guard_output(path: &Path, protected: bool) -> Result<()> {
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or_default();
+    if protected
+        || matches!(name, "events.jsonl" | "usage.json")
+        || name.ends_with(".db-wal")
+        || name.ends_with(".db-shm")
+    {
+        bail!(
+            "choose an output path outside transcript files and their sidecars, classifier and input reports"
+        );
+    }
+    Ok(())
+}
+
+// Atomic replacement can remove a source symlink or overwrite its target.
+fn aliases(source: &Path, output: &Path) -> Result<bool> {
+    Ok(output_path(source)? == output || source.canonicalize()? == output)
+}
+
 fn run(cli: Cli) -> Result<()> {
+    let report = cli.report.as_deref().map(output_path).transpose()?;
+    if !cli.merge_failures.is_empty() {
+        if let Some(path) = &report {
+            guard_output(path, scan::auto_format(path).is_some())?;
+            for input in &cli.merge_failures {
+                guard_output(path, aliases(input, path)?)?;
+            }
+        }
+        return output(report, &report::merge(&cli.merge_failures)?);
+    }
+    if let Some(path) = &cli.classifier {
+        let rules = classifier::Rules::load(path)?;
+        if cli.check_classifier {
+            return rules.check();
+        }
+        classifier::POLICY.set(rules).ok().unwrap();
+    }
     let mut discovery = Discovery::discover(&cli.input, cli.harness.map(Into::into))?;
     let state = cli.state.as_deref().map(output_path).transpose()?;
-    let report = cli.report.as_deref().map(output_path).transpose()?;
     if state.is_some() && state == report {
         bail!("--state and --report require different files");
     }
     for path in state.iter().chain(report.iter()) {
-        let name = path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or_default();
-        if discovery.inputs.contains_key(path)
-            || matches!(name, "events.jsonl" | "usage.json")
-            || name.ends_with(".db-wal")
-            || name.ends_with(".db-shm")
-        {
-            bail!("choose an output path outside transcript files and their sidecars");
-        }
+        let classifier = match &cli.classifier {
+            Some(source) => aliases(source, path)?,
+            None => false,
+        };
+        guard_output(path, classifier || discovery.inputs.contains_key(path))?;
     }
     // Exclude only after the output guard, so an excluded transcript is still protected.
     discovery.inputs.retain(|path, _| {
@@ -132,15 +174,19 @@ fn run(cli: Cli) -> Result<()> {
         cli.all,
         cli.exclude_temporary,
     );
+    output(report, &summary)?;
+    if let Some(path) = state {
+        State::store(&path, entries).with_context(|| format!("write {}", path.display()))?;
+    }
+    Ok(())
+}
+fn output(report: Option<PathBuf>, summary: &impl serde::Serialize) -> Result<()> {
     if let Some(path) = report {
         scan::write_json(&path, &summary).with_context(|| format!("write {}", path.display()))?;
     } else {
         let mut stdout = io::stdout().lock();
         serde_json::to_writer(&mut stdout, &summary)?;
         stdout.write_all(b"\n")?;
-    }
-    if let Some(path) = state {
-        State::store(&path, entries).with_context(|| format!("write {}", path.display()))?;
     }
     Ok(())
 }
