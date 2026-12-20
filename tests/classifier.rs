@@ -617,3 +617,38 @@ fn code_mode_command_events_are_shell_calls_counted_once() {
     assert_eq!(group("test")["top_errors"][0]["line"], "# tests failed");
     assert_eq!(groups.len(), 2);
 }
+
+#[test]
+fn a_finished_classic_call_is_not_a_code_mode_wrapper() {
+    let rows: Vec<Value> = include_str!("fixtures/sessions/rollout-code-mode.jsonl")
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("rollout-test.jsonl"), {
+        let mut text = rows
+            .iter()
+            .map(Value::to_string)
+            .collect::<Vec<_>>()
+            .join("\n");
+        text.push('\n');
+        text
+    })
+    .unwrap();
+    let out = invoke(
+        dir.path(),
+        &["--input", "rollout-test.jsonl", "--harness", "codex"],
+        true,
+    );
+    let report: Value = serde_json::from_str(&out).unwrap();
+    // The classic call at line 11 fails and the event at line 14 retries it.
+    let retry = report["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|finding| {
+            finding["kind"] == "retry" && finding["operations"] == json!(["verify", "exit 1"])
+        })
+        .unwrap();
+    assert_eq!(retry["occurrences"], 2);
+}

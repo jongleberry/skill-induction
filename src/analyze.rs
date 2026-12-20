@@ -422,7 +422,12 @@ impl Analysis {
         } else {
             self.batch_start = self.calls.len();
         }
-        if nested && let Some(wrapper) = self.calls.iter_mut().rev().find(|call| !call.nested) {
+        // Only the code-mode `exec` call that is still open encloses a nested command.
+        if nested
+            && let Some(wrapper) = self.calls.iter_mut().rev().find(|call| !call.nested)
+            && wrapper.outcome == Outcome::Pending
+            && wrapper.tool == "exec"
+        {
             wrapper.wrapper = true;
         }
         self.in_flight += usize::from(!nested);
