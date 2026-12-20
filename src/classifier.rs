@@ -94,8 +94,10 @@ struct Failure {
 
 static SLOT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\{(\w+)\}").unwrap());
 static VARIABLE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?i)"(?:\\.|[^"\\])*"|'[^']*'|`[^`]*`|[^\s]*[/\\]\S*|\b[0-9a-f]{7,}\b|\d+"#)
-        .unwrap()
+    Regex::new(
+        r#"(?i)"(?:\\.|[^"\\])*"|\B'(?:\\.|[^'\\])*'|`[^`]*`|[^\s]*[/\\]\S*|\b[0-9a-f]{7,}\b|\d+"#,
+    )
+    .unwrap()
 });
 static INTERRUPT: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
@@ -105,7 +107,7 @@ static INTERRUPT: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 static NOISE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)^(?:exit code\s+-?\d+$|\$\s|(?:\[?warn(?:ing)?\b|npm warn\b|⚠))").unwrap()
+    Regex::new(r"(?i)^(?:(?:process exited with code|exit code:?)\s+-?\d+$|chunk id:|wall time:|original token count:|output:$|\$\s|(?:\[?warn(?:ing)?\b|npm warn\b|⚠))").unwrap()
 });
 
 fn signature(error: &str) -> String {
@@ -150,7 +152,7 @@ impl Rules {
             }
         }
         // Separate these summaries from older whole-error fingerprints.
-        rules.id = format!("first-line-v1:{}", digest(&bytes));
+        rules.id = format!("first-line-v2:{}", digest(&bytes));
         Ok(rules)
     }
     pub fn check(&self) -> Result<()> {
@@ -227,8 +229,6 @@ impl Rules {
         interrupted: bool,
     ) -> (Pattern, Option<String>) {
         let server = tool
-            .strip_prefix("functions.")
-            .unwrap_or(tool)
             .strip_prefix("mcp__")
             .and_then(|s| s.split_once("__"))
             .map(|(s, _)| s.to_owned());

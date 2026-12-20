@@ -277,3 +277,178 @@ fn merge_ranks_lines_across_hosts_before_limiting() {
     );
     assert!(group.get("additional_errors").is_none());
 }
+
+fn codex_report(rows: &[Value]) -> Value {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    fs::write(dir.join("rules"), rules().to_string()).unwrap();
+    fs::write(
+        dir.join("rollout-test.jsonl"),
+        rows.iter()
+            .map(Value::to_string)
+            .collect::<Vec<_>>()
+            .join("\n"),
+    )
+    .unwrap();
+    let out = invoke(
+        dir,
+        &[
+            "--classifier",
+            "rules",
+            "--input",
+            "rollout-test.jsonl",
+            "--state",
+            "state",
+        ],
+        true,
+    );
+    for text in [&out, &fs::read_to_string(dir.join("state")).unwrap()] {
+        assert!(!text.contains("alice"));
+    }
+    serde_json::from_str(&out).unwrap()
+}
+
+fn call(id: &str, name: &str, args: Value) -> Value {
+    json!({"type":"response_item","payload":{"type":"function_call","name":name,"call_id":id,"arguments":args.to_string()}})
+}
+fn result(id: &str, output: Value) -> Value {
+    json!({"type":"response_item","payload":{"type":"function_call_output","call_id":id,"output":output}})
+}
+
+#[test]
+fn codex_completion_uses_launch_context_once_across_turns() {
+    let running = json!("Process running with session ID 42");
+    let done = json!("Process exited with code 1\nbuild failed");
+    let poll = |id| call(id, "functions.write_stdin", json!({"session_id":42}));
+    let report = codex_report(&[
+        json!({"type":"turn_context","payload":{"model":"launch"}}),
+        call("a", "functions.exec_command", json!({"cmd":"verify build"})),
+        result("a", running.clone()),
+        poll("b"),
+        result("b", running),
+        json!({"type":"event_msg","payload":{"type":"task_complete"}}),
+        json!({"type":"turn_context","payload":{"model":"poll"}}),
+        poll("c"),
+        result("c", done.clone()),
+        poll("d"),
+        result("d", done),
+    ]);
+    let g = &report["journal_failures"][0];
+    assert_eq!(g["occurrences"], 1);
+    assert_eq!(g["label"], "build");
+    assert_eq!(g["examples"][0]["location"]["line"], 2);
+    assert_eq!(g["examples"][0]["model"], "launch");
+    assert_eq!(report["skipped_failures"], json!([]));
+}
+
+#[test]
+fn codex_headers_are_not_error_lines() {
+    let report = codex_report(&[
+        call("a", "exec_command", json!({"cmd":"verify test"})),
+        result(
+            "a",
+            json!(
+                "Chunk ID: abc123\nWall time: 2 seconds\nProcess exited with code 1\nOriginal token count: 9\nOutput:\nExit code: 1\nmissing field"
+            ),
+        ),
+    ]);
+    assert_eq!(
+        report["journal_failures"][0]["top_errors"][0]["line"],
+        "missing field"
+    );
+}
+
+#[test]
+fn contractions_preserve_words_and_scrub_quoted_values() {
+    let report = codex_report(&[
+        call("a", "mcp__demo__read", json!({})),
+        result("a", json!({"is_error":true,"content":"can't find 'alice'"})),
+    ]);
+    assert_eq!(report["journal_failures"][0]["signature"], "can't find #");
+}
+
+#[test]
+fn mcp_namespace_is_removed_for_both_labels_and_exclusions() {
+    let error = json!({"is_error":true,"content":"missing field"});
+    let report = codex_report(&[
+        call("a", "functions.mcp__demo__read", json!({})),
+        result("a", error.clone()),
+        call("b", "mcp__demo__read", json!({})),
+        result("b", error.clone()),
+        call("c", "functions.mcp__ignored__read", json!({})),
+        result("c", error),
+    ]);
+    assert_eq!(report["journal_failures"].as_array().unwrap().len(), 1);
+    assert_eq!(report["journal_failures"][0]["label"], "mcp__demo__read");
+    assert_eq!(report["journal_failures"][0]["occurrences"], 2);
+    assert_eq!(report["skipped_failures"][0]["kind"], "mcp");
+}
+
+#[test]
+fn merge_preserves_inputs_transcripts_and_sidecars() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    fs::write(dir.join("rules"), rules().to_string()).unwrap();
+    fs::write(dir.join("rollout-test.jsonl"), "{}").unwrap();
+    fs::write(dir.join("events.jsonl"), "{}").unwrap();
+    invoke(
+        dir,
+        &[
+            "--classifier",
+            "rules",
+            "--input",
+            "rollout-test.jsonl",
+            "--host",
+            "one",
+            "--report",
+            "host.json",
+        ],
+        true,
+    );
+    invoke(
+        dir,
+        &["--merge-failures", "host.json", "--report", "combined.json"],
+        true,
+    );
+    let merged: Value =
+        serde_json::from_slice(&fs::read(dir.join("combined.json")).unwrap()).unwrap();
+    assert_eq!(merged["journal_failures"], json!([]));
+    for name in ["host.json", "rollout-test.jsonl", "events.jsonl"] {
+        let before = fs::read(dir.join(name)).unwrap();
+        assert!(
+            invoke(
+                dir,
+                &["--merge-failures", "host.json", "--report", name],
+                false
+            )
+            .contains("output path")
+        );
+        assert_eq!(fs::read(dir.join(name)).unwrap(), before);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn classifier_symlink_and_target_are_protected() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    fs::write(dir.join("rules"), rules().to_string()).unwrap();
+    std::os::unix::fs::symlink("rules", dir.join("link")).unwrap();
+    for flag in ["--report", "--state"] {
+        for name in ["rules", "link"] {
+            assert!(
+                invoke(
+                    dir,
+                    &["--input", ".", "--classifier", "link", flag, name],
+                    false
+                )
+                .contains("output path")
+            );
+            assert!(dir.join("link").is_symlink());
+            assert_eq!(
+                fs::read_to_string(dir.join("rules")).unwrap(),
+                rules().to_string()
+            );
+        }
+    }
+}

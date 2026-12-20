@@ -41,6 +41,14 @@ enum Outcome {
     Failure(Kind),
 }
 
+// A terminal session can outlive the turn that launched it.
+struct ShellOrigin {
+    command: String,
+    tool: String,
+    location: Location,
+    context: Attribution,
+}
+
 struct Call {
     tool: String,
     operation: String,
@@ -94,6 +102,7 @@ pub struct Analysis {
     in_flight: usize,
     batch_start: usize,
     producers: HashMap<Resource, Producer>,
+    shells: HashMap<Resource, ShellOrigin>,
     usage: Vec<UsageRecord>,
     context: Attribution,
     cwd: String,
@@ -393,7 +402,7 @@ impl Analysis {
             .cloned();
         let signature = similar::signature(shell, &target, args);
         self.calls.push(Call {
-            tool: name.into(),
+            tool: name.strip_prefix("functions.").unwrap_or(name).into(),
             operation,
             target,
             location: location.clone(),
@@ -434,11 +443,33 @@ impl Analysis {
             if call.outcome == Outcome::Pending
                 && let Some(policy) = crate::classifier::POLICY.get()
             {
-                let code = if call.shell {
-                    meta["exit_code"].as_i64().or(call.exit_code.map(i64::from))
-                } else {
-                    None
+                let exit = meta["exit_code"].as_i64().or(call.exit_code.map(i64::from));
+                // Polls without an exit keep the origin. Consume it even on success.
+                let origin = match (&call.access, exit) {
+                    (
+                        Some(Access {
+                            resource: resource @ Resource::ShellSession(_),
+                            ..
+                        }),
+                        Some(_),
+                    ) => self.shells.remove(resource),
+                    _ => None,
                 };
+                let (tool, command, location, context) = match &origin {
+                    Some(start) => (
+                        &start.tool,
+                        Some(start.command.as_str()),
+                        &start.location,
+                        &start.context,
+                    ),
+                    None => (
+                        &call.tool,
+                        call.shell.then_some(call.target.as_str()),
+                        &call.location,
+                        &call.context,
+                    ),
+                };
+                let code = command.and(exit);
                 let interrupted = meta["interrupted"] == true
                     || meta["is_interrupt"] == true
                     || matches!(
@@ -450,14 +481,14 @@ impl Analysis {
                 if failed || interrupted || mcp_error || code.is_some_and(|c| c != 0) {
                     let (pattern, shell_line) = policy.pattern(
                         self.harness.unwrap(),
-                        &call.tool,
-                        call.shell.then_some(&call.target),
+                        tool,
+                        command,
                         code,
                         text,
                         interrupted,
                     );
                     let evidence = self.session.patterns.entry(pattern).or_default();
-                    evidence.add_attributed(&call.location, &call.context, 1, 0);
+                    evidence.add_attributed(location, context, 1, 0);
                     if let Some(line) = shell_line {
                         *evidence.shell_lines.entry(line).or_default() += 1;
                     }
@@ -466,11 +497,22 @@ impl Analysis {
             call.outcome = classify(text, failed, call.shell, call.search);
             call.elapsed_ms = elapsed_ms.or(call.elapsed_ms);
             if call.outcome == Outcome::Success
-                && let Some(resource) = dataflow::receipt(
-                    call.tool.strip_prefix("functions.").unwrap_or(&call.tool),
-                    text,
-                )
+                && let Some(resource) = dataflow::receipt(&call.tool, text)
             {
+                if crate::classifier::POLICY.get().is_some()
+                    && call.shell
+                    && matches!(resource, Resource::ShellSession(_))
+                {
+                    self.shells.insert(
+                        resource.clone(),
+                        ShellOrigin {
+                            command: call.target.clone(),
+                            tool: call.tool.clone(),
+                            location: call.location.clone(),
+                            context: call.context.clone(),
+                        },
+                    );
+                }
                 self.producers.insert(
                     resource.clone(),
                     Producer {

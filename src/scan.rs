@@ -106,7 +106,7 @@ pub struct Discovery {
     pub issues: BTreeMap<PathBuf, String>,
 }
 
-fn auto_format(path: &Path) -> Option<Format> {
+pub(crate) fn auto_format(path: &Path) -> Option<Format> {
     let name = path.file_name()?.to_str()?;
     let extension = path.extension()?.to_str()?;
     let components = |name: &str| path.components().any(|part| part.as_os_str() == name);

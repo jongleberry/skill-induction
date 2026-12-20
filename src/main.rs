@@ -96,9 +96,38 @@ fn output_path(path: &Path) -> Result<PathBuf> {
         .join(name))
 }
 
+fn guard_output(path: &Path, protected: bool) -> Result<()> {
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or_default();
+    if protected
+        || matches!(name, "events.jsonl" | "usage.json")
+        || name.ends_with(".db-wal")
+        || name.ends_with(".db-shm")
+    {
+        bail!(
+            "choose an output path outside transcript files and their sidecars, classifier and input reports"
+        );
+    }
+    Ok(())
+}
+
+// Atomic replacement can remove a source symlink or overwrite its target.
+fn aliases(source: &Path, output: &Path) -> Result<bool> {
+    Ok(output_path(source)? == output || source.canonicalize()? == output)
+}
+
 fn run(cli: Cli) -> Result<()> {
+    let report = cli.report.as_deref().map(output_path).transpose()?;
     if !cli.merge_failures.is_empty() {
-        return output(cli.report, &report::merge(&cli.merge_failures)?);
+        if let Some(path) = &report {
+            guard_output(path, scan::auto_format(path).is_some())?;
+            for input in &cli.merge_failures {
+                guard_output(path, aliases(input, path)?)?;
+            }
+        }
+        return output(report, &report::merge(&cli.merge_failures)?);
     }
     if let Some(path) = &cli.classifier {
         let rules = classifier::Rules::load(path)?;
@@ -107,26 +136,17 @@ fn run(cli: Cli) -> Result<()> {
         }
         classifier::POLICY.set(rules).ok().unwrap();
     }
-    let classifier_path = cli.classifier.as_deref().map(output_path).transpose()?;
     let mut discovery = Discovery::discover(&cli.input, cli.harness.map(Into::into))?;
     let state = cli.state.as_deref().map(output_path).transpose()?;
-    let report = cli.report.as_deref().map(output_path).transpose()?;
     if state.is_some() && state == report {
         bail!("--state and --report require different files");
     }
     for path in state.iter().chain(report.iter()) {
-        let name = path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or_default();
-        if classifier_path.as_ref() == Some(path)
-            || discovery.inputs.contains_key(path)
-            || matches!(name, "events.jsonl" | "usage.json")
-            || name.ends_with(".db-wal")
-            || name.ends_with(".db-shm")
-        {
-            bail!("choose an output path outside transcript files and their sidecars");
-        }
+        let classifier = match &cli.classifier {
+            Some(source) => aliases(source, path)?,
+            None => false,
+        };
+        guard_output(path, classifier || discovery.inputs.contains_key(path))?;
     }
     // Exclude only after the output guard, so an excluded transcript is still protected.
     discovery.inputs.retain(|path, _| {
