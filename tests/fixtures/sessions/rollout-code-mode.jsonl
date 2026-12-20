@@ -1,0 +1,19 @@
+{"type":"session_meta","payload":{"id":"synthetic-code-mode"}}
+{"type":"event_msg","payload":{"type":"task_started","turn_id":"first"}}
+{"type":"response_item","payload":{"type":"custom_tool_call","name":"exec","call_id":"m","input":"const r = await tools.exec_command({cmd: 'verify test'});"}}
+{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","command":["/bin/zsh","-lc","verify test"],"status":"failed","aggregated_output":"3 tests failed","cwd":"/work/demo","duration":{"secs":1,"nanos":0},"exit_code":1}}}
+{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","command":["/bin/zsh","-lc","verify build"],"status":"completed","aggregated_output":"ok","cwd":"/work/demo","duration":{"secs":1,"nanos":0},"exit_code":0}}}
+{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","command":["verify","test"],"status":"failed","aggregated_output":"not a shell invocation","cwd":"/work/demo","duration":{"secs":1,"nanos":0},"exit_code":1}}}
+{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","command":["notes"],"status":"completed","aggregated_output":"too short","cwd":"/work/demo","duration":{"secs":1,"nanos":0}}}}
+{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","command":["/bin/zsh","-lc","verify test"],"status":"failed","aggregated_output":"killed before an exit code","cwd":"/work/demo","duration":{"secs":1,"nanos":0}}}}
+{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","command":[],"status":"completed","aggregated_output":"empty","cwd":"/work/demo","duration":{"secs":1,"nanos":0}}}}
+{"type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"m","output":"1 failed, 1 passed"}}
+{"type":"response_item","payload":{"type":"function_call","name":"exec_command","call_id":"c","arguments":"{\"cmd\": \"verify build\"}"}}
+{"type":"response_item","payload":{"type":"function_call_output","call_id":"c","output":"Process exited with code 1\nOutput:\nbuild broke"}}
+{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","command":["/bin/zsh","-lc","verify build"],"status":"failed","aggregated_output":"build broke","cwd":"/work/demo","duration":{"secs":1,"nanos":0},"exit_code":1}}}
+{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","command":["/bin/zsh","-lc","verify build"],"status":"failed","aggregated_output":"build broke again","cwd":"/work/demo","duration":{"secs":1,"nanos":0},"exit_code":1}}}
+{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","command":["/bin/zsh","-lc","verify build"],"status":"completed","aggregated_output":"message item","cwd":"/work/demo","duration":{"secs":1,"nanos":0},"exit_code":1}}}
+{"type":"event_msg","payload":{"type":"task_complete","turn_id":"first"}}
+{"type":"event_msg","payload":{"type":"task_started","turn_id":"second"}}
+{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","command":["/bin/zsh","-lc","verify build"],"status":"failed","aggregated_output":"build broke a third time","cwd":"/work/demo","duration":{"secs":1,"nanos":0},"exit_code":1}}}
+{"type":"event_msg","payload":{"type":"task_complete","turn_id":"second"}}

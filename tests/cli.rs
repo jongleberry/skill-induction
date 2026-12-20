@@ -1151,7 +1151,7 @@ fn temporary_sessions_are_counted_and_can_be_left_out() {
 }
 
 #[test]
-fn a_checkpoint_from_before_temporary_sessions_names_its_version() {
+fn a_checkpoint_from_before_code_mode_commands_names_its_version() {
     let dir = tempfile::tempdir().unwrap();
     let state = dir.path().join("state.json");
     let input = fixture("projects/claude.jsonl");
@@ -1165,9 +1165,7 @@ fn a_checkpoint_from_before_temporary_sessions_names_its_version() {
     ];
     run(&args);
     let text = fs::read_to_string(&state).unwrap();
-    let old = text
-        .replace("\"version\":8", "\"version\":6")
-        .replace("\"temporary\":false,", "");
+    let old = text.replace("\"version\":9", "\"version\":8");
     assert_ne!(old, text);
     fs::write(&state, old).unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_skill-induction"))
@@ -1176,7 +1174,7 @@ fn a_checkpoint_from_before_temporary_sessions_names_its_version() {
         .unwrap();
     assert!(
         String::from_utf8_lossy(&output.stderr)
-            .contains("unsupported checkpoint version 6; use a fresh --state path")
+            .contains("unsupported checkpoint version 8; use a fresh --state path")
     );
 }
 
@@ -1230,5 +1228,52 @@ fn undecodable_antigravity_payloads_count_as_skipped_in_every_scan_mode() {
         fs::read_to_string(&state)
             .unwrap()
             .contains("\"skipped_records\":3")
+    );
+}
+
+#[test]
+fn code_mode_commands_are_sequential_and_a_failed_one_can_recover() {
+    let source = fixture("sessions/rollout-code-mode-retry.jsonl");
+    let report = run(&["--input", source.to_str().unwrap()]);
+    let retry = finding(&report, "retry");
+    assert_eq!(
+        retry["operations"],
+        serde_json::json!(["git status", "exit 128"])
+    );
+    assert_eq!(retry["recovery"]["recovered"], 1);
+}
+
+#[test]
+fn a_code_mode_wrapper_is_not_a_step_in_repeated_workflows() {
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["rollout-a.jsonl", "rollout-b.jsonl", "rollout-c.jsonl"] {
+        fs::copy(
+            fixture("sessions/rollout-code-mode-chain.jsonl"),
+            dir.path().join(name),
+        )
+        .unwrap();
+    }
+    let report = run(&[
+        "--harness",
+        "codex",
+        "--input",
+        dir.path().to_str().unwrap(),
+    ]);
+    let chains = workflows(&report);
+    assert!(
+        chains
+            .iter()
+            .any(|chain| chain["operations"] == serde_json::json!(["git status", "git diff"]))
+    );
+    assert!(
+        report["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|finding| !finding["operations"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|operation| operation == "exec"))
     );
 }

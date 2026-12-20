@@ -76,6 +76,8 @@ struct Call {
     outcome: Outcome,
     escalation: bool,
     parallel: bool,
+    nested: bool,
+    wrapper: bool,
     shell: bool,
     search: bool,
     signature: Option<Signature>,
@@ -389,18 +391,46 @@ impl Analysis {
         location: &Location,
         same_batch: bool,
     ) {
+        self.start_call(id, name, args, location, same_batch, false);
+    }
+
+    // A command that ran inside another tool call, such as Codex code mode. The enclosing call is
+    // still open when the command is logged, so it is neither a concurrent sibling nor concurrent itself.
+    pub fn nested_call(&mut self, id: &str, name: &str, args: &Value, location: &Location) {
+        self.start_call(id, name, args, location, false, true);
+    }
+
+    fn start_call(
+        &mut self,
+        id: &str,
+        name: &str,
+        args: &Value,
+        location: &Location,
+        same_batch: bool,
+        nested: bool,
+    ) {
         if !id.is_empty() && self.pending.contains_key(id) {
             return;
         }
         // Streamed formats expose concurrent calls by emitting them before earlier results.
         // Antigravity emits one completed row at a time and supplies the planner batch instead.
-        let parallel = same_batch || self.in_flight > 0;
-        if parallel {
+        let parallel = !nested && (same_batch || self.in_flight > 0);
+        if nested {
+            // The enclosing call keeps its own batch.
+        } else if parallel {
             self.calls[self.batch_start].parallel = true;
         } else {
             self.batch_start = self.calls.len();
         }
-        self.in_flight += 1;
+        // Only the code-mode `exec` call that is still open encloses a nested command.
+        if nested
+            && let Some(wrapper) = self.calls.iter_mut().rev().find(|call| !call.nested)
+            && wrapper.outcome == Outcome::Pending
+            && wrapper.tool == "exec"
+        {
+            wrapper.wrapper = true;
+        }
+        self.in_flight += usize::from(!nested);
         let (operation, shell, search) = operation(name, args);
         let escalation = args["sandbox_permissions"].as_str() == Some("require_escalated")
             || args["BypassSandbox"].as_bool() == Some(true);
@@ -428,6 +458,8 @@ impl Analysis {
             outcome: Outcome::Pending,
             escalation,
             parallel,
+            nested,
+            wrapper: false,
             shell,
             search,
             signature,
@@ -454,7 +486,7 @@ impl Analysis {
     ) {
         if let Some(&index) = self.pending.get(id) {
             let call = &mut self.calls[index];
-            if call.outcome == Outcome::Pending {
+            if call.outcome == Outcome::Pending && !call.nested {
                 self.in_flight -= 1;
             }
             // The structured field names the status exactly; the text match is the fallback.
@@ -690,6 +722,8 @@ impl Analysis {
                 );
             }
         }
+        // A code-mode wrapper and its commands are one action, so only the commands take part in sequences.
+        let calls: Vec<Call> = calls.into_iter().filter(|call| !call.wrapper).collect();
         let completed: Vec<_> = calls
             .iter()
             .filter(|call| call.outcome != Outcome::Pending)
