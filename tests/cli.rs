@@ -1403,3 +1403,151 @@ fn a_checkpoint_from_another_analyzer_version_reparses_every_source() {
         assert!(fs::read_to_string(&state).unwrap().contains(&field));
     }
 }
+
+// A Codex rollout of one turn: a code-mode script, the commands it logged before its reply, the
+// reply, and the commands it logged after.
+fn code_mode_rollout(
+    dir: &Path,
+    name: &str,
+    script: &str,
+    before: &[Value],
+    reply: &str,
+    after: &[Value],
+) {
+    let mut rows = vec![
+        serde_json::json!({"type":"session_meta","payload":{"id":name}}),
+        serde_json::json!({"type":"event_msg","payload":{"type":"task_started"}}),
+        serde_json::json!({"type":"response_item","payload":{"type":"custom_tool_call","name":"exec","call_id":"m","input":script}}),
+    ];
+    rows.extend(before.iter().cloned());
+    rows.push(serde_json::json!({"type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"m","output":reply}}));
+    rows.extend(after.iter().cloned());
+    rows.push(serde_json::json!({"type":"event_msg","payload":{"type":"task_complete"}}));
+    let text = rows.iter().map(Value::to_string).collect::<Vec<_>>();
+    fs::write(dir.join(format!("{name}.jsonl")), text.join("\n")).unwrap();
+}
+
+// A command code mode logged: it ran from `start` to `end`, in seconds after 08:31:00.
+fn code_mode_command(command: &str, start: f64, end: f64) -> Value {
+    let at = format!("2026-12-12T08:31:{:06.3}Z", end);
+    let duration = end - start;
+    serde_json::json!({"timestamp":at,"type":"event_msg","payload":{"type":"item_completed","item":{
+        "type":"CommandExecution","command":["/bin/zsh","-lc",command],"status":"completed",
+        "exit_code":0,"aggregated_output":"ok",
+        "duration":{"secs":duration.trunc(),"nanos":(duration.fract() * 1e9).round()}}}})
+}
+
+#[test]
+fn code_mode_requests_to_leave_the_sandbox_are_counted() {
+    let dir = tempfile::tempdir().unwrap();
+    // One request names its command, one builds it at run time and logs nothing, and the last
+    // command stays in the sandbox.
+    let script = r#"await tools.exec_command({cmd: "git fetch origin", sandbox_permissions: "require_escalated", justification: "refresh"});
+for (const c of commands) await tools.exec_command({cmd: c, sandbox_permissions: 'require_escalated'});
+await tools.exec_command({cmd: 'git status'});"#;
+    code_mode_rollout(
+        dir.path(),
+        "rollout-escalation",
+        script,
+        &[
+            code_mode_command("git fetch origin", 0.0, 1.0),
+            code_mode_command("git status", 1.5, 2.0),
+        ],
+        "Script completed",
+        &[],
+    );
+    let report = run(&[
+        "--input",
+        dir.path().to_str().unwrap(),
+        "--harness",
+        "codex",
+        "--all",
+    ]);
+    let mut activity = finding(&report, "sandbox")["activity"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| (item["operation"].clone(), item["occurrences"].clone()))
+        .collect::<Vec<_>>();
+    activity.sort_by_key(|(operation, _)| operation.to_string());
+    assert_eq!(
+        activity,
+        [
+            (serde_json::json!("exec"), serde_json::json!(1)),
+            (serde_json::json!("git fetch"), serde_json::json!(1)),
+        ]
+    );
+}
+
+#[test]
+fn a_code_mode_script_that_returns_before_its_commands_is_still_their_wrapper() {
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["rollout-a", "rollout-b", "rollout-c"] {
+        code_mode_rollout(
+            dir.path(),
+            name,
+            "await tools.exec_command({cmd: 'git status'}); await tools.exec_command({cmd: 'git diff'});",
+            &[],
+            "Script running with cell ID g1:1\nWall time 1.0 seconds\nOutput:\n",
+            &[
+                code_mode_command("git status", 0.0, 1.0),
+                code_mode_command("git diff", 1.5, 2.0),
+            ],
+        );
+    }
+    let report = run(&[
+        "--input",
+        dir.path().to_str().unwrap(),
+        "--harness",
+        "codex",
+    ]);
+    let chains = workflows(&report);
+    assert!(
+        chains
+            .iter()
+            .any(|chain| chain["operations"] == serde_json::json!(["git status", "git diff"]))
+    );
+    // The script and its commands are one action, so the script is not a step of its own.
+    assert!(chains.iter().all(|chain| {
+        !chain["operations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|operation| operation == "exec")
+    }));
+}
+
+#[test]
+fn a_long_code_mode_command_marks_every_command_it_overlaps_as_parallel() {
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["rollout-a", "rollout-b", "rollout-c"] {
+        // `cargo test` runs from 1s to 4s, so it overlaps `git diff` as well as `ls`, though `ls`
+        // started after `git diff` ended.
+        code_mode_rollout(
+            dir.path(),
+            name,
+            "await Promise.all(['git status', 'git diff', 'ls', 'cargo test'].map(cmd => tools.exec_command({cmd})));",
+            &[
+                code_mode_command("git status", 0.0, 0.5),
+                code_mode_command("git diff", 0.6, 2.0),
+                code_mode_command("ls", 2.5, 3.0),
+                code_mode_command("cargo test", 1.0, 4.0),
+            ],
+            "Script completed",
+            &[],
+        );
+    }
+    let report = run(&[
+        "--input",
+        dir.path().to_str().unwrap(),
+        "--harness",
+        "codex",
+    ]);
+    assert_eq!(report["coverage"]["codex"]["calls"], 15);
+    // `git diff` ran alongside `cargo test`, so it does not follow `git status` as a step.
+    assert!(
+        workflows(&report)
+            .iter()
+            .all(|chain| chain["operations"] != serde_json::json!(["git status", "git diff"]))
+    );
+}

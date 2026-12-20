@@ -28,6 +28,68 @@ static SANDBOX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?im)^(?:[^\n]{0,140}: )?(?:sandbox(?: restriction| denied| prevents| violation)|permission denied|operation not permitted|read-only file system|exec command rejected|approval (?:denied|required|rejected)|host key verification failed)\b").unwrap()
 });
 
+// A code-mode script asks to run a command outside the sandbox through the call's options.
+static ESCALATION: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"sandbox_permissions\s*:\s*["'`]require_escalated["'`]"#).unwrap()
+});
+// A `cmd` option whose whole value is a string literal; a template with `${` is not one.
+static LITERAL_CMD: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r#"\bcmd\s*:\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|`((?:[^`\\$]|\\.)*)`)\s*[,}]"#,
+    )
+    .unwrap()
+});
+
+// The commands a code-mode script asks to run outside the sandbox, one entry per request: the
+// command when its call names it as a literal, otherwise None (built at run time or by a helper).
+fn escalation_requests(script: &str) -> Vec<Option<String>> {
+    let starts: Vec<usize> = script
+        .match_indices("exec_command")
+        .map(|(start, _)| start)
+        .collect();
+    let mut requests: Vec<Option<String>> = vec![
+        None;
+        ESCALATION
+            .find_iter(&script[..starts.first().copied().unwrap_or(script.len())])
+            .count()
+    ];
+    for (n, &start) in starts.iter().enumerate() {
+        let call = &script[start..starts.get(n + 1).copied().unwrap_or(script.len())];
+        let count = ESCALATION.find_iter(call).count();
+        let literal = LITERAL_CMD.captures(call).and_then(|captures| {
+            let raw = (1..=3).find_map(|group| captures.get(group))?.as_str();
+            Some(unescape(raw).trim().to_owned())
+        });
+        match (count, literal) {
+            (1, Some(command)) => requests.push(Some(command)),
+            _ => requests.extend(std::iter::repeat_n(None, count)),
+        }
+    }
+    requests
+}
+
+fn unescape(literal: &str) -> String {
+    let mut text = String::with_capacity(literal.len());
+    let mut chars = literal.chars();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            text.push(c);
+            continue;
+        }
+        match chars.next() {
+            Some('n') => text.push('\n'),
+            Some('t') => text.push('\t'),
+            Some('r') => text.push('\r'),
+            Some(other) => text.push(other),
+            None => {}
+        }
+    }
+    text
+}
+
+// Row times have millisecond precision, so a start this close to an earlier end is not an overlap.
+const OVERLAP_SLACK_SECONDS: f64 = 0.002;
+
 // Messages a harness shows when it stops a turn for quota or sign-in, not for anything the agent did.
 static HARNESS_STOP: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\b(?:hit your [\w-]+ limit|usage limit|rate limit|quota (?:exceeded|exhausted)|credit balance is too low|login expired|please run /login|not logged in)\b").unwrap()
@@ -75,6 +137,8 @@ struct Call {
     context: Attribution,
     outcome: Outcome,
     escalation: bool,
+    // Requests a code-mode script made to leave the sandbox that no logged command has claimed.
+    escalations: Vec<Option<String>>,
     parallel: bool,
     nested: bool,
     wrapper: bool,
@@ -121,7 +185,8 @@ pub struct Analysis {
     pending: HashMap<String, usize>,
     in_flight: usize,
     batch_start: usize,
-    nested_batch_start: usize,
+    // When each nested command this turn ended, in Unix seconds, and its index in `calls`.
+    nested_ends: Vec<(f64, usize)>,
     producers: HashMap<Resource, Producer>,
     shells: HashMap<Resource, ShellOrigin>,
     usage: Vec<UsageRecord>,
@@ -398,31 +463,31 @@ impl Analysis {
 
     // A command that ran inside another tool call, such as Codex code mode. The enclosing call is
     // still open when the command is logged, so the command is not its concurrent sibling. A script
-    // can still run several commands at once; `overlaps` says this one started before the last ended.
+    // can still run several commands at once; `span` is when this one started and ended, in Unix
+    // seconds, and every earlier nested command this turn still running at its start ran with it.
     pub fn nested_call(
         &mut self,
         id: &str,
         name: &str,
         args: &Value,
         location: &Location,
-        overlaps: bool,
+        span: Option<(f64, f64)>,
     ) {
         let index = self.calls.len();
         self.start_call(id, name, args, location, false, true);
         if self.calls.len() == index {
             return;
         }
-        if overlaps
-            && self
-                .calls
-                .get(self.nested_batch_start)
-                .is_some_and(|c| c.nested)
-        {
-            self.calls[self.nested_batch_start].parallel = true;
-            self.calls[index].parallel = true;
-        } else {
-            self.nested_batch_start = index;
+        let Some((start, end)) = span else {
+            return;
+        };
+        for &(earlier_end, earlier) in &self.nested_ends {
+            if earlier_end > start + OVERLAP_SLACK_SECONDS {
+                self.calls[earlier].parallel = true;
+                self.calls[index].parallel = true;
+            }
         }
+        self.nested_ends.push((end, index));
     }
 
     fn start_call(
@@ -447,7 +512,9 @@ impl Analysis {
         } else {
             self.batch_start = self.calls.len();
         }
-        // Only the code-mode `exec` call that is still open encloses a nested command.
+        // The code-mode `exec` call that is still open encloses a nested command. A script that
+        // calls `exec_command` itself is marked when it starts, since a command it leaves running
+        // can be logged after the script has returned.
         if nested
             && let Some(wrapper) = self.calls.iter_mut().rev().find(|call| !call.nested)
             && wrapper.outcome == Outcome::Pending
@@ -455,9 +522,25 @@ impl Analysis {
         {
             wrapper.wrapper = true;
         }
+        let script = args.as_str().filter(|_| !nested && name == "exec");
+        let wrapper = script.is_some_and(|script| script.contains("exec_command"));
+        let escalations = script.map(escalation_requests).unwrap_or_default();
+        // A logged command answers its script's request to leave the sandbox when it names it.
+        let claimed = nested
+            && command(args).is_some_and(|command| {
+                let command = Some(command.trim().to_owned());
+                self.calls.iter_mut().rev().any(|call| {
+                    let found = call
+                        .escalations
+                        .iter()
+                        .position(|request| *request == command);
+                    found.map(|n| call.escalations.remove(n)).is_some()
+                })
+            });
         self.in_flight += usize::from(!nested);
         let (operation, shell, search) = operation(name, args);
-        let escalation = args["sandbox_permissions"].as_str() == Some("require_escalated")
+        let escalation = claimed
+            || args["sandbox_permissions"].as_str() == Some("require_escalated")
             || args["BypassSandbox"].as_bool() == Some(true);
         let target = if let Some(command) = command(args).filter(|_| shell) {
             command.trim().to_owned()
@@ -482,9 +565,10 @@ impl Analysis {
             context: self.context.clone(),
             outcome: Outcome::Pending,
             escalation,
+            escalations,
             parallel,
             nested,
-            wrapper: false,
+            wrapper,
             shell,
             search,
             signature,
@@ -699,6 +783,7 @@ impl Analysis {
             self.session.turns += 1;
         }
         self.pending.clear();
+        self.nested_ends.clear();
         self.in_flight = 0;
         self.usage_indices.clear();
         for UsageRecord {
@@ -733,6 +818,21 @@ impl Analysis {
             self.previous_usage = Some((model, input, cached));
         }
         for call in &calls {
+            // A request no logged command claimed was declined, or ran a command the script built.
+            for request in &call.escalations {
+                let operation = request.as_ref().map_or_else(
+                    || call.operation.clone(),
+                    |command| operation("exec_command", &serde_json::json!({ "cmd": command })).0,
+                );
+                self.record(
+                    Kind::Sandbox,
+                    vec![operation],
+                    &call.location,
+                    &call.context,
+                    1,
+                    0,
+                );
+            }
             if call.escalation || call.outcome == Outcome::Failure(Kind::Sandbox) {
                 self.record(
                     Kind::Sandbox,
