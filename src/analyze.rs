@@ -877,10 +877,10 @@ impl Analysis {
         }
         // A code-mode script, its commands and its polls are one action: the commands take part in
         // sequences, or the script itself when it logged none.
-        let calls: Vec<Call> = calls
-            .into_iter()
-            .filter(|call| !call.wrapper && !call.poll)
-            .collect();
+        let calls: Vec<Call> = calls.into_iter().filter(|call| !call.wrapper).collect();
+        // A poll still consumes the handle its script returned, so it keeps that dependency.
+        self.record_dependencies(&calls);
+        let calls: Vec<Call> = calls.into_iter().filter(|call| !call.poll).collect();
         let completed: Vec<_> = calls
             .iter()
             .filter(|call| call.outcome != Outcome::Pending)
@@ -955,9 +955,7 @@ impl Analysis {
         }
     }
 
-    fn record_dataflow(&mut self, calls: &[Call]) {
-        let mut seen_reads = HashSet::new();
-        let mut preceding_read: Option<&Call> = None;
+    fn record_dependencies(&mut self, calls: &[Call]) {
         for call in calls {
             if let Some(producer) = &call.dependency {
                 let evidence = self.evidence(
@@ -969,6 +967,13 @@ impl Analysis {
                     .related_location
                     .get_or_insert_with(|| producer.location.clone());
             }
+        }
+    }
+
+    fn record_dataflow(&mut self, calls: &[Call]) {
+        let mut seen_reads = HashSet::new();
+        let mut preceding_read: Option<&Call> = None;
+        for call in calls {
             if call.outcome != Outcome::Success || call.escalation {
                 preceding_read = None;
                 continue;

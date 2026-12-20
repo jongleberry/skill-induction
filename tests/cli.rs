@@ -1609,6 +1609,17 @@ fn polling_a_running_code_mode_script_is_part_of_the_script() {
             .iter()
             .all(|chain| !chain.to_string().contains("wait"))
     );
+    // The poll still depends on the cell its script returned.
+    let report = run(&[
+        "--input",
+        dir.path().to_str().unwrap(),
+        "--harness",
+        "codex",
+    ]);
+    assert_eq!(
+        finding(&report, "tool_dependency")["operations"],
+        serde_json::json!(["exec", "wait"])
+    );
 }
 
 #[test]
