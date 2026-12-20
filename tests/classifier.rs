@@ -779,12 +779,17 @@ fn reports_from_different_analyzer_versions_are_not_merged() {
     let merge = ["--merge-failures", "east", "--merge-failures", "west"];
     let combined: Value = serde_json::from_str(&invoke(dir, &merge, true)).unwrap();
     assert_eq!(combined["journal_failures"][0]["occurrences"], 2);
-    assert_eq!(combined["analyzer_version"], 1);
+    // The version is whatever the binary writes, so a bump does not need this test edited.
+    let west: Value = serde_json::from_str(&fs::read_to_string(dir.join("west")).unwrap()).unwrap();
+    let version = west["analyzer_version"].as_u64().unwrap();
+    assert!(version > 0);
+    assert_eq!(combined["analyzer_version"], version);
 
     let text = fs::read_to_string(dir.join("west")).unwrap();
+    let field = format!("\"analyzer_version\":{version},");
     for changed in [
-        text.replace("\"analyzer_version\":1,", "\"analyzer_version\":2,"),
-        text.replace("\"analyzer_version\":1,", ""),
+        text.replace(&field, &format!("\"analyzer_version\":{},", version + 1)),
+        text.replace(&field, ""),
     ] {
         assert_ne!(changed, text);
         fs::write(dir.join("west"), changed).unwrap();

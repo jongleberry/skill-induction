@@ -1387,17 +1387,19 @@ fn a_checkpoint_from_another_analyzer_version_reparses_every_source() {
     assert_eq!(run(&args)["coverage"]["claude"]["turns"], 100);
 
     // A checkpoint from a different analyzer version, or from before the field, is not reused.
-    let other = marked.replace("\"analyzer_version\":1,", "\"analyzer_version\":0,");
+    // The version is whatever the binary writes, so a bump does not need this test edited.
+    let version = serde_json::from_str::<Value>(&text).unwrap()["analyzer_version"]
+        .as_u64()
+        .unwrap();
+    assert!(version > 0);
+    let field = format!("\"analyzer_version\":{version},");
+    let other = marked.replace(&field, "\"analyzer_version\":0,");
     assert_ne!(other, marked);
-    let without = marked.replace("\"analyzer_version\":1,", "");
+    let without = marked.replace(&field, "");
     assert_ne!(without, marked);
     for old in [other, without] {
         fs::write(&state, old).unwrap();
         assert_eq!(run(&args), honest);
-        assert!(
-            fs::read_to_string(&state)
-                .unwrap()
-                .contains("\"analyzer_version\":1,")
-        );
+        assert!(fs::read_to_string(&state).unwrap().contains(&field));
     }
 }
