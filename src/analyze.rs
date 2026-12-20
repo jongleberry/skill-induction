@@ -53,15 +53,12 @@ struct ShellOrigin {
 }
 
 impl ShellOrigin {
+    // A poll can end mid-line, so chunks join as they are.
     fn append(&mut self, text: &str) {
         let chunk = dataflow::terminal_output(text);
         self.interrupted |= crate::classifier::INTERRUPT.is_match(chunk);
         if self.remaining == 0 || chunk.is_empty() {
             return;
-        }
-        if !self.output.is_empty() && !self.output.ends_with('\n') {
-            self.output.push('\n');
-            self.remaining -= 1;
         }
         for c in chunk.chars().take(self.remaining) {
             self.output.push(c);

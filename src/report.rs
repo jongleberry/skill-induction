@@ -1,7 +1,7 @@
 mod failures;
 use crate::model::{Evidence, Example, Harness, Kind, Pattern};
 use crate::scan::{Entries, Format};
-pub use failures::merge;
+pub use failures::{is_failure_report, merge};
 use serde::Serialize;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};

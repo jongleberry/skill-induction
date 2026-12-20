@@ -474,7 +474,11 @@ fn chunked_command(first: &str, middle: &str, last: &str) -> Value {
 
 #[test]
 fn error_looking_launch_keeps_the_command_and_first_diagnostic() {
-    let report = chunked_command("cat: x: No such file or directory", "still working", "tail");
+    let report = chunked_command(
+        "cat: x: No such file or directory\n",
+        "still working\n",
+        "tail",
+    );
     let group = &report["journal_failures"][0];
     assert_eq!(group["label"], "test");
     assert_eq!(
@@ -488,7 +492,7 @@ fn error_looking_launch_keeps_the_command_and_first_diagnostic() {
 
 #[test]
 fn running_output_cannot_end_the_session_and_poll_errors_survive() {
-    let report = chunked_command("", "Exit code: 130\nmissing input", "tail");
+    let report = chunked_command("", "Exit code: 130\nmissing input\n", "tail");
     assert_eq!(
         report["journal_failures"][0]["top_errors"][0]["line"],
         "missing input"
@@ -520,4 +524,60 @@ fn session_budget_counts_characters_across_chunks() {
     assert_eq!(report["journal_failures"], json!([]));
     let report = chunked_command(&prefix, "more text", "denied");
     assert_eq!(report["journal_failures"][0]["occurrences"], 1);
+}
+
+#[test]
+fn a_line_split_across_polls_is_not_broken_by_a_newline() {
+    let report = chunked_command("denied: permis", "sion denied", "tail");
+    assert_eq!(report["journal_failures"], json!([]));
+    assert_eq!(
+        report["skipped_failures"],
+        json!([{"kind":"shell","command":"verify","occurrences":1}])
+    );
+    let report = chunked_command("cannot open permis", "sion x\n", "tail");
+    assert_eq!(
+        report["journal_failures"][0]["top_errors"][0]["line"],
+        "cannot open permission x"
+    );
+}
+
+#[test]
+fn merge_refuses_to_replace_any_file_that_is_not_a_failure_report() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    fs::write(dir.join("rules"), rules().to_string()).unwrap();
+    fs::write(dir.join("audit.jsonl"), "{}\n{}").unwrap();
+    invoke(
+        dir,
+        &[
+            "--classifier",
+            "rules",
+            "--input",
+            "audit.jsonl",
+            "--harness",
+            "codex",
+            "--host",
+            "one",
+            "--report",
+            "host.json",
+        ],
+        true,
+    );
+    let before = fs::read(dir.join("audit.jsonl")).unwrap();
+    assert!(
+        invoke(
+            dir,
+            &["--merge-failures", "host.json", "--report", "audit.jsonl"],
+            false
+        )
+        .contains("output path")
+    );
+    assert_eq!(fs::read(dir.join("audit.jsonl")).unwrap(), before);
+    for _ in 0..2 {
+        invoke(
+            dir,
+            &["--merge-failures", "host.json", "--report", "combined.json"],
+            true,
+        );
+    }
 }
