@@ -101,7 +101,7 @@ fn connects_real_format_calls_to_results_and_reports_source_pointers() {
         1
     );
 
-    assert_eq!(agy["coverage"]["agy"]["skipped_records"], 2);
+    assert_eq!(agy["coverage"]["agy"]["skipped_records"], 3);
     assert_eq!(agy["coverage"]["agy"]["usage_records"], 1);
     assert_eq!(finding(&agy, "turn_failure")["occurrences"], 1);
     let native = run(&["--harness", "devin", "--input", devin.to_str().unwrap()]);
@@ -1166,7 +1166,7 @@ fn a_checkpoint_from_before_temporary_sessions_names_its_version() {
     run(&args);
     let text = fs::read_to_string(&state).unwrap();
     let old = text
-        .replace("\"version\":7", "\"version\":6")
+        .replace("\"version\":8", "\"version\":6")
         .replace("\"temporary\":false,", "");
     assert_ne!(old, text);
     fs::write(&state, old).unwrap();
@@ -1189,5 +1189,46 @@ fn tags_retries_with_an_exit_code_stored_only_as_a_field() {
     assert_eq!(
         finding(&report, "retry")["operations"],
         serde_json::json!(["pr-shepherd", "exit 12"])
+    );
+}
+
+#[test]
+fn undecodable_antigravity_payloads_count_as_skipped_in_every_scan_mode() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("trajectory.db");
+    rusqlite::Connection::open(&db)
+        .unwrap()
+        .execute_batch(include_str!("fixtures/conversations/agy.sql"))
+        .unwrap();
+    // Without the corrupt status 3 payload the fixture skips only its format 8 and bad metadata
+    // rows; the corrupt payload next to an error message is not counted.
+    let skipped = |report: &Value| report["coverage"]["agy"]["skipped_records"].clone();
+    let base = ["--harness", "agy", "--all", "--input", db.to_str().unwrap()];
+    assert_eq!(skipped(&run(&base)), 3);
+
+    let rules = dir.path().join("rules");
+    fs::write(
+        &rules,
+        serde_json::json!({
+            "version":1,
+            "normalize":{"wrappers":[],"wrappers_with_value":[],"wrapper_prefixes":[]},
+            "shell":{"skip_exit_codes":[],"skip_error_patterns":[],"skip_if_any_part":[],"skip_if_last_part":[],"journal":[]},
+            "mcp":{"skip_servers":[],"skip_error_patterns":[]},
+            "cases":[]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let classified = run(&[&base[..], &["--classifier", rules.to_str().unwrap()]].concat());
+    assert_eq!(skipped(&classified), 3);
+
+    let state = dir.path().join("state");
+    let checkpointed = [&base[..], &["--state", state.to_str().unwrap()]].concat();
+    assert_eq!(skipped(&run(&checkpointed)), 3);
+    assert_eq!(skipped(&run(&checkpointed)), 3);
+    assert!(
+        fs::read_to_string(&state)
+            .unwrap()
+            .contains("\"skipped_records\":3")
     );
 }
