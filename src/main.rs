@@ -64,7 +64,7 @@ struct Cli {
     /// Include files or sidecars modified at or after this Unix timestamp in seconds.
     #[arg(long, default_value_t = 0)]
     modified_since: u64,
-    /// Maximum number of patterns in the report.
+    /// Maximum number of patterns in the report. Classifier failure groups are not limited.
     #[arg(long, default_value_t = 24)]
     limit: usize,
     /// Include low-support findings and all variants of closed tool chains.
@@ -122,7 +122,7 @@ fn run(cli: Cli) -> Result<()> {
     let report = cli.report.as_deref().map(output_path).transpose()?;
     if !cli.merge_failures.is_empty() {
         if let Some(path) = &report {
-            guard_output(path, scan::auto_format(path).is_some())?;
+            guard_output(path, path.exists() && !report::is_failure_report(path))?;
             for input in &cli.merge_failures {
                 guard_output(path, aliases(input, path)?)?;
             }

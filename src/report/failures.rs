@@ -225,3 +225,11 @@ pub fn merge(paths: &[PathBuf]) -> Result<Failures> {
     }
     Ok(collector.finish(id.unwrap(), false))
 }
+
+// Merging may replace only a file that an earlier merge or scan wrote.
+pub fn is_failure_report(path: &std::path::Path) -> bool {
+    std::fs::File::open(path)
+        .ok()
+        .and_then(|file| serde_json::from_reader::<_, Failures>(std::io::BufReader::new(file)).ok())
+        .is_some()
+}
