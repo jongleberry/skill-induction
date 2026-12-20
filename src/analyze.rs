@@ -186,21 +186,23 @@ fn base_name(word: &str) -> &str {
     word.rsplit('/').next().unwrap_or_default()
 }
 
+pub fn shell_tool(name: &str) -> bool {
+    matches!(
+        name.to_ascii_lowercase().as_str(),
+        "bash"
+            | "exec"
+            | "exec_command"
+            | "shell"
+            | "run_terminal_command"
+            | "run_command"
+            | "terminal"
+            | "functions.exec_command"
+            | "functions__exec_command"
+    )
+}
+
 fn operation(name: &str, args: &Value) -> (String, bool, bool) {
-    let Some(command) = command(args).filter(|_| {
-        matches!(
-            name.to_ascii_lowercase().as_str(),
-            "bash"
-                | "exec"
-                | "exec_command"
-                | "shell"
-                | "run_terminal_command"
-                | "run_command"
-                | "terminal"
-                | "functions.exec_command"
-                | "functions__exec_command"
-        )
-    }) else {
+    let Some(command) = command(args).filter(|_| shell_tool(name)) else {
         let name = name.strip_prefix("functions.").unwrap_or(name);
         let label = if identifier(name) {
             name
@@ -318,8 +320,7 @@ fn exit_code(text: &str) -> Option<i32> {
     capture.get(1).or(capture.get(2))?.as_str().parse().ok()
 }
 
-fn classify(text: &str, failed: bool, shell: bool, search: bool) -> Outcome {
-    let code = exit_code(text);
+fn classify(text: &str, code: Option<i32>, failed: bool, shell: bool, search: bool) -> Outcome {
     if code == Some(0) && !failed {
         return Outcome::Success;
     }
@@ -490,10 +491,11 @@ impl Analysis {
                 self.in_flight -= 1;
             }
             // The structured field names the status exactly; the text match is the fallback.
+            // A code-mode event's text is only the command's output, which can print an exit-code line.
             call.exit_code = meta["exit_code"]
                 .as_i64()
                 .and_then(|code| i32::try_from(code).ok())
-                .or_else(|| exit_code(text));
+                .or_else(|| exit_code(text).filter(|_| !call.nested));
             let receipt = dataflow::receipt(&call.tool, text);
             if call.outcome == Outcome::Pending
                 && let Some(policy) = crate::classifier::POLICY.get()
@@ -573,7 +575,7 @@ impl Analysis {
                     }
                 }
             }
-            call.outcome = classify(text, failed, call.shell, call.search);
+            call.outcome = classify(text, call.exit_code, failed, call.shell, call.search);
             call.elapsed_ms = elapsed_ms.or(call.elapsed_ms);
             if call.outcome == Outcome::Success
                 && let Some(resource) = receipt

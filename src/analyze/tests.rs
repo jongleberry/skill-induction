@@ -1,6 +1,11 @@
 use super::*;
 use serde_json::json;
 
+// A call without a structured exit code reads its status from the text.
+fn classify_text(text: &str, failed: bool, shell: bool, search: bool) -> Outcome {
+    classify(text, exit_code(text), failed, shell, search)
+}
+
 #[test]
 fn normalizes_shell_commands_and_bounds_unknown_names() {
     assert_eq!(
@@ -107,24 +112,26 @@ fn recognizes_a_shell_command_failure_without_a_structured_status() {
 #[test]
 fn distinguishes_shell_exit_codes_from_ordinary_output() {
     assert!(
-        classify(
+        classify_text(
             "Process exited with code 0\nunknown option in manual",
             false,
             true,
             false
         ) == Outcome::Success
     );
-    assert!(classify("exit: 1", false, true, true) == Outcome::Ignored);
-    assert!(classify("exit: 2", false, true, true) == Outcome::Failure(Kind::ToolFailure));
+    assert!(classify_text("exit: 1", false, true, true) == Outcome::Ignored);
+    assert!(classify_text("exit: 2", false, true, true) == Outcome::Failure(Kind::ToolFailure));
     assert!(
-        classify("file does not exist", true, false, false) == Outcome::Failure(Kind::MissingInput)
+        classify_text("file does not exist", true, false, false)
+            == Outcome::Failure(Kind::MissingInput)
     );
     assert!(
-        classify("Operation not permitted", false, true, false) == Outcome::Failure(Kind::Sandbox)
+        classify_text("Operation not permitted", false, true, false)
+            == Outcome::Failure(Kind::Sandbox)
     );
-    assert!(classify("Operation not permitted", false, false, false) == Outcome::Success);
+    assert!(classify_text("Operation not permitted", false, false, false) == Outcome::Success);
     assert!(
-        classify("shell: command not found: missing", true, false, false)
+        classify_text("shell: command not found: missing", true, false, false)
             == Outcome::Failure(Kind::MissingCli)
     );
 }
@@ -259,5 +266,5 @@ fn exit_code_lines_inside_command_output_are_not_the_status() {
     assert_eq!(exit_code("Exit code 2\nboom"), Some(2));
     assert_eq!(exit_code("build log\nExit code 2\nretrying"), None);
     assert_eq!(exit_code("output\nProcess exited with code 3"), Some(3));
-    assert!(classify("job.log:\nExit code 2", false, true, false) == Outcome::Success);
+    assert!(classify_text("job.log:\nExit code 2", false, true, false) == Outcome::Success);
 }

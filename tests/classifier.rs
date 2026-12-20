@@ -279,9 +279,13 @@ fn merge_ranks_lines_across_hosts_before_limiting() {
 }
 
 fn codex_report(rows: &[Value]) -> Value {
+    codex_report_with(&rules(), rows)
+}
+
+fn codex_report_with(rules: &Value, rows: &[Value]) -> Value {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();
-    fs::write(dir.join("rules"), rules().to_string()).unwrap();
+    fs::write(dir.join("rules"), rules.to_string()).unwrap();
     fs::write(
         dir.join("rollout-test.jsonl"),
         rows.iter()
@@ -651,4 +655,82 @@ fn a_finished_classic_call_is_not_a_code_mode_wrapper() {
         })
         .unwrap();
     assert_eq!(retry["occurrences"], 2);
+}
+
+fn code_mode_event(script: &str, status: &str, output: &str, exit_code: Option<i64>) -> Value {
+    let mut item = json!({
+        "type": "CommandExecution",
+        "command": ["/bin/zsh", "-lc", script],
+        "status": status,
+        "aggregated_output": output,
+        "duration": {"secs": 1, "nanos": 0},
+    });
+    if let Some(code) = exit_code {
+        item["exit_code"] = json!(code);
+    }
+    json!({"type": "event_msg", "payload": {"type": "item_completed", "item": item}})
+}
+
+fn code_mode_rows(events: Vec<Value>) -> Vec<Value> {
+    let mut rows = vec![
+        json!({"type": "session_meta", "payload": {"id": "synthetic-code-mode-edges"}}),
+        json!({"type": "event_msg", "payload": {"type": "task_started"}}),
+    ];
+    rows.extend(events);
+    rows.push(json!({"type": "event_msg", "payload": {"type": "task_complete"}}));
+    rows
+}
+
+fn journal_labels(report: &Value) -> Vec<(String, u64)> {
+    report["journal_failures"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|g| {
+            (
+                g["label"].as_str().unwrap().to_owned(),
+                g["occurrences"].as_u64().unwrap(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_non_shell_call_with_the_same_command_does_not_hide_a_code_mode_failure() {
+    let rows = code_mode_rows(vec![
+        json!({"type": "response_item", "payload": {"type": "function_call", "name": "notes_save", "call_id": "n", "arguments": "{\"command\": \"verify build\"}"}}),
+        json!({"type": "response_item", "payload": {"type": "function_call_output", "call_id": "n", "output": "saved"}}),
+        code_mode_event("verify build", "failed", "build broke", Some(1)),
+    ]);
+    assert_eq!(
+        journal_labels(&codex_report(&rows)),
+        [("build".to_owned(), 1)]
+    );
+}
+
+#[test]
+fn code_mode_output_reaches_the_rules_as_printed() {
+    let mut rules = rules();
+    rules["shell"]["skip_error_patterns"] = json!(["^flaky"]);
+    let rows = code_mode_rows(vec![
+        code_mode_event("verify build", "failed", "flaky network\n", Some(1)),
+        code_mode_event("verify test", "failed", "3 tests failed\n", Some(1)),
+    ]);
+    // An anchored skip pattern sees the first printed line, so only the test failure is journaled.
+    assert_eq!(
+        journal_labels(&codex_report_with(&rules, &rows)),
+        [("test".to_owned(), 1)]
+    );
+}
+
+#[test]
+fn a_code_mode_event_without_an_exit_code_ignores_printed_exit_lines() {
+    let rows = code_mode_rows(vec![
+        code_mode_event("verify build", "completed", "step 2\nExit code: 1\n", None),
+        code_mode_event("verify test", "failed", "3 tests failed\n", Some(1)),
+    ]);
+    assert_eq!(
+        journal_labels(&codex_report(&rows)),
+        [("test".to_owned(), 1)]
+    );
 }
