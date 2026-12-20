@@ -248,7 +248,7 @@ impl Rules {
             mcp_server: server,
             command: command.map(String::from),
             exit_code,
-            interrupted: interrupted || INTERRUPT.is_match(error),
+            interrupted,
             error: error.chars().take(ERROR_LIMIT).collect(),
         };
         match self.decide(&f) {

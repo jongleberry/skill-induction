@@ -1277,3 +1277,51 @@ fn a_code_mode_wrapper_is_not_a_step_in_repeated_workflows() {
                 .any(|operation| operation == "exec"))
     );
 }
+
+#[test]
+fn a_session_line_printed_by_a_code_mode_command_is_not_a_receipt() {
+    let call = |id: &str, name: &str, args: Value| serde_json::json!({"type":"response_item","payload":{"type":"function_call","name":name,"call_id":id,"arguments":args.to_string()}});
+    let result = |id: &str, output: &str| serde_json::json!({"type":"response_item","payload":{"type":"function_call_output","call_id":id,"output":output}});
+    let rows = [
+        serde_json::json!({"type":"session_meta","payload":{"id":"synthetic-printed-receipt"}}),
+        serde_json::json!({"type":"event_msg","payload":{"type":"task_started"}}),
+        serde_json::json!({"type":"event_msg","payload":{"type":"item_completed","item":{
+            "type":"CommandExecution","command":["/bin/zsh","-lc","cat notes.txt"],"status":"completed",
+            "aggregated_output":"Process running with session ID 7\n","exit_code":0,
+            "duration":{"secs":1,"nanos":0}}}}),
+        call("poll-7", "write_stdin", serde_json::json!({"session_id":7})),
+        result("poll-7", "Process exited with code 0\nOutput:\n"),
+        call(
+            "start-8",
+            "exec_command",
+            serde_json::json!({"cmd":"cargo test"}),
+        ),
+        result("start-8", "Process running with session ID 8\n"),
+        call("poll-8", "write_stdin", serde_json::json!({"session_id":8})),
+        result("poll-8", "Process exited with code 0\nOutput:\n"),
+        serde_json::json!({"type":"event_msg","payload":{"type":"task_complete"}}),
+    ];
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("rollout-printed-receipt.jsonl");
+    fs::write(
+        &path,
+        rows.iter()
+            .map(Value::to_string)
+            .collect::<Vec<_>>()
+            .join("\n"),
+    )
+    .unwrap();
+    let report = run(&["--input", path.to_str().unwrap(), "--all"]);
+    let dependencies = report["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|item| item["kind"] == "tool_dependency")
+        .map(|item| item["operations"].clone())
+        .collect::<Vec<_>>();
+    // The classic start's receipt still links its poll; the printed line links nothing.
+    assert_eq!(
+        dependencies,
+        [serde_json::json!(["cargo test", "write_stdin"])]
+    );
+}

@@ -258,14 +258,16 @@ fn command_execution(
         *count -= 1;
         return;
     }
-    let output = string(item, "aggregated_output");
-    let text = match item["exit_code"].as_i64() {
-        Some(code) => format!("Process exited with code {code}\nOutput:\n{output}"),
-        None => output.to_owned(),
-    };
+    // The event's exit_code field carries the status, so the output goes to the rules as printed.
     let id = format!("command-execution:{location:?}");
     analysis.nested_call(&id, "exec_command", &json!({"cmd": command}), location);
-    analysis.timed_result(&id, &text, reported_failure(item), None, item);
+    analysis.timed_result(
+        &id,
+        string(item, "aggregated_output"),
+        reported_failure(item),
+        None,
+        item,
+    );
 }
 
 fn codex(
@@ -357,7 +359,9 @@ fn codex(
                 state.started.entry(id.into()).or_insert(at);
             }
             let arguments = args(arguments);
+            // Only a shell call runs the command an event reports; another tool can take the same string.
             if payload["type"] == "function_call"
+                && crate::analyze::shell_tool(string(payload, "name"))
                 && let Some(command) = crate::analyze::command(&arguments)
             {
                 *state.recorded.entry(command.trim().into()).or_default() += 1;
