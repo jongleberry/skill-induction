@@ -1551,3 +1551,108 @@ fn a_long_code_mode_command_marks_every_command_it_overlaps_as_parallel() {
             .all(|chain| chain["operations"] != serde_json::json!(["git status", "git diff"]))
     );
 }
+
+// Three copies of one Codex turn, so a repeated chain in it is a repeated workflow.
+fn repeated_codex_turn(dir: &Path, rows: &[Value]) {
+    let mut text =
+        vec![serde_json::json!({"type":"event_msg","payload":{"type":"task_started"}}).to_string()];
+    text.extend(rows.iter().map(Value::to_string));
+    text.push(
+        serde_json::json!({"type":"event_msg","payload":{"type":"task_complete"}}).to_string(),
+    );
+    for name in ["a", "b", "c"] {
+        let meta = serde_json::json!({"type":"session_meta","payload":{"id":name}}).to_string();
+        let body = [vec![meta], text.clone()].concat().join("\n");
+        fs::write(dir.join(format!("rollout-{name}.jsonl")), body).unwrap();
+    }
+}
+
+fn script(id: &str, source: &str) -> Value {
+    serde_json::json!({"type":"response_item","payload":{"type":"custom_tool_call","name":"exec","call_id":id,"input":source}})
+}
+
+fn reply(id: &str, output: &str) -> Value {
+    serde_json::json!({"type":"response_item","payload":{"type":"custom_tool_call_output","call_id":id,"output":output}})
+}
+
+fn chains(dir: &Path) -> Vec<Value> {
+    let report = run(&["--input", dir.to_str().unwrap(), "--harness", "codex"]);
+    workflows(&report)
+        .into_iter()
+        .map(|chain| chain["operations"].clone())
+        .collect()
+}
+
+#[test]
+fn polling_a_running_code_mode_script_is_part_of_the_script() {
+    let dir = tempfile::tempdir().unwrap();
+    repeated_codex_turn(
+        dir.path(),
+        &[
+            script("one", "await tools.view_image({path: 'plan.png'});"),
+            reply(
+                "one",
+                "Script running with cell ID g1:1\nWall time 10.0 seconds\nOutput:\n",
+            ),
+            serde_json::json!({"type":"response_item","payload":{"type":"function_call","name":"wait","call_id":"poll","arguments":"{\"cell_id\":\"g1:1\"}"}}),
+            serde_json::json!({"type":"response_item","payload":{"type":"function_call_output","call_id":"poll","output":"Script completed\nOutput:\n"}}),
+            script("two", "await tools.exec_command({cmd: 'git status'});"),
+            code_mode_command("git status", 1.0, 2.0),
+            reply("two", "Script completed"),
+        ],
+    );
+    let chains = chains(dir.path());
+    // The script that ran no command is still a step; its poll is not.
+    assert!(chains.contains(&serde_json::json!(["exec", "git status"])));
+    assert!(
+        chains
+            .iter()
+            .all(|chain| !chain.to_string().contains("wait"))
+    );
+}
+
+#[test]
+fn commands_a_script_runs_through_a_helper_belong_to_it() {
+    let dir = tempfile::tempdir().unwrap();
+    // The script calls a stored helper, so its source never names `exec_command`, and the
+    // commands are logged after it returns.
+    repeated_codex_turn(
+        dir.path(),
+        &[
+            script(
+                "one",
+                "const run = eval(load('run')); await run('git status'); await run('git diff');",
+            ),
+            reply("one", "Script completed"),
+            code_mode_command("git status", 0.0, 1.0),
+            code_mode_command("git diff", 1.5, 2.0),
+        ],
+    );
+    let chains = chains(dir.path());
+    assert!(chains.contains(&serde_json::json!(["git status", "git diff"])));
+    assert!(
+        chains
+            .iter()
+            .all(|chain| !chain.to_string().contains("exec"))
+    );
+}
+
+#[test]
+fn a_script_that_runs_no_command_is_a_step_of_its_own() {
+    let dir = tempfile::tempdir().unwrap();
+    // The first script names `exec_command` but takes the branch that does not call it.
+    repeated_codex_turn(
+        dir.path(),
+        &[
+            script(
+                "one",
+                "if (done) text('ok'); else await tools.exec_command({cmd: 'make'});",
+            ),
+            reply("one", "Script completed"),
+            script("two", "await tools.exec_command({cmd: 'git status'});"),
+            code_mode_command("git status", 1.0, 2.0),
+            reply("two", "Script completed"),
+        ],
+    );
+    assert!(chains(dir.path()).contains(&serde_json::json!(["exec", "git status"])));
+}

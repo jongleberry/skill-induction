@@ -87,6 +87,10 @@ fn unescape(literal: &str) -> String {
     text
 }
 
+// A code-mode script that is still running names the cell a later `wait` call polls.
+static RUNNING_CELL: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\AScript running with cell ID (\S+)").unwrap());
+
 // Row times have millisecond precision, so a start this close to an earlier end is not an overlap.
 const OVERLAP_SLACK_SECONDS: f64 = 0.002;
 
@@ -142,6 +146,8 @@ struct Call {
     parallel: bool,
     nested: bool,
     wrapper: bool,
+    // A `wait` call that polls a code-mode script's cell, so it is part of that script's action.
+    poll: bool,
     shell: bool,
     search: bool,
     signature: Option<Signature>,
@@ -185,6 +191,8 @@ pub struct Analysis {
     pending: HashMap<String, usize>,
     in_flight: usize,
     batch_start: usize,
+    // Cells that code-mode scripts in this session reported as still running.
+    cells: HashSet<String>,
     // When each nested command this turn ended, in Unix seconds, and its index in `calls`.
     nested_ends: Vec<(f64, usize)>,
     producers: HashMap<Resource, Producer>,
@@ -461,9 +469,9 @@ impl Analysis {
         self.start_call(id, name, args, location, same_batch, false);
     }
 
-    // A command that ran inside another tool call, such as Codex code mode. The enclosing call is
-    // still open when the command is logged, so the command is not its concurrent sibling. A script
-    // can still run several commands at once; `span` is when this one started and ended, in Unix
+    // A command that ran inside another tool call, such as Codex code mode. It is part of its
+    // script, not the script's concurrent sibling, even when it is logged after the script returns.
+    // A script can still run several commands at once; `span` is when this one started and ended, in Unix
     // seconds, and every earlier nested command this turn still running at its start ran with it.
     pub fn nested_call(
         &mut self,
@@ -512,18 +520,25 @@ impl Analysis {
         } else {
             self.batch_start = self.calls.len();
         }
-        // The code-mode `exec` call that is still open encloses a nested command. A script that
-        // calls `exec_command` itself is marked when it starts, since a command it leaves running
-        // can be logged after the script has returned.
+        // A logged command belongs to the latest code-mode script this turn. Code mode logs a
+        // command when it ends, which can be after its script has returned, so the script need not
+        // still be open. A script becomes a wrapper only once a command is tied to it.
         if nested
-            && let Some(wrapper) = self.calls.iter_mut().rev().find(|call| !call.nested)
-            && wrapper.outcome == Outcome::Pending
-            && wrapper.tool == "exec"
+            && let Some(wrapper) = self
+                .calls
+                .iter_mut()
+                .rev()
+                .find(|call| !call.nested && call.tool == "exec")
         {
             wrapper.wrapper = true;
         }
         let script = args.as_str().filter(|_| !nested && name == "exec");
-        let wrapper = script.is_some_and(|script| script.contains("exec_command"));
+        // Polling a script's cell continues that script, so it is not a step of its own.
+        let poll = !nested
+            && name == "wait"
+            && args["cell_id"]
+                .as_str()
+                .is_some_and(|cell| self.cells.contains(cell));
         let escalations = script.map(escalation_requests).unwrap_or_default();
         // A logged command answers its script's request to leave the sandbox when it names it.
         let claimed = nested
@@ -568,7 +583,8 @@ impl Analysis {
             escalations,
             parallel,
             nested,
-            wrapper,
+            wrapper: false,
+            poll,
             shell,
             search,
             signature,
@@ -595,6 +611,12 @@ impl Analysis {
     ) {
         if let Some(&index) = self.pending.get(id) {
             let call = &mut self.calls[index];
+            if call.tool == "exec"
+                && !call.nested
+                && let Some(cell) = RUNNING_CELL.captures(text)
+            {
+                self.cells.insert(cell[1].to_owned());
+            }
             if call.outcome == Outcome::Pending && !call.nested {
                 self.in_flight -= 1;
             }
@@ -853,8 +875,12 @@ impl Analysis {
                 );
             }
         }
-        // A code-mode wrapper and its commands are one action, so only the commands take part in sequences.
-        let calls: Vec<Call> = calls.into_iter().filter(|call| !call.wrapper).collect();
+        // A code-mode script, its commands and its polls are one action: the commands take part in
+        // sequences, or the script itself when it logged none.
+        let calls: Vec<Call> = calls
+            .into_iter()
+            .filter(|call| !call.wrapper && !call.poll)
+            .collect();
         let completed: Vec<_> = calls
             .iter()
             .filter(|call| call.outcome != Outcome::Pending)
