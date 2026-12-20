@@ -318,9 +318,18 @@ fn verified_stamps(before: Vec<Option<Stamp>>, after: Vec<Option<Stamp>>) -> Vec
     if before == after { before } else { Vec::new() }
 }
 
+/// Identifies the parsing and classification behavior that produced a summary.
+/// Bump it whenever a change alters what a transcript yields (readers, attribution,
+/// failure classification), so cached checkpoints and merged reports from an older
+/// binary are not mixed with the new behavior.
+pub const ANALYZER_VERSION: u32 = 1;
+
 #[derive(Deserialize, Serialize)]
 pub struct State {
     version: u32,
+    /// Absent in checkpoints written before the analyzer version existed (counts as 0).
+    #[serde(default)]
+    analyzer_version: u32,
     #[serde(default)]
     classifier: Option<String>,
     entries: Entries,
@@ -343,11 +352,15 @@ impl State {
                 state.version
             );
         }
-        Ok(if state.classifier == crate::classifier::fingerprint() {
-            state.entries
-        } else {
-            Entries::new()
-        })
+        Ok(
+            if state.analyzer_version == ANALYZER_VERSION
+                && state.classifier == crate::classifier::fingerprint()
+            {
+                state.entries
+            } else {
+                Entries::new()
+            },
+        )
     }
 
     pub fn store(path: &Path, entries: Entries) -> Result<()> {
@@ -355,6 +368,7 @@ impl State {
             path,
             &Self {
                 version: Self::VERSION,
+                analyzer_version: ANALYZER_VERSION,
                 classifier: crate::classifier::fingerprint(),
                 entries,
             },

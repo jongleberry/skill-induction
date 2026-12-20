@@ -45,6 +45,9 @@ struct Skip {
 #[derive(Serialize, Deserialize)]
 pub struct Failures {
     classifier_id: String,
+    /// Absent in reports written before the analyzer version existed (counts as 0).
+    #[serde(default)]
+    analyzer_version: u32,
     journal_failures: Vec<Group>,
     skipped_failures: Vec<Skip>,
     skipped_truncated: bool,
@@ -183,6 +186,7 @@ impl Collector {
         }
         Failures {
             classifier_id,
+            analyzer_version: crate::scan::ANALYZER_VERSION,
             journal_failures,
             skipped_failures,
             skipped_truncated,
@@ -201,6 +205,7 @@ pub fn merge(paths: &[PathBuf]) -> Result<Failures> {
     let mut hosts = BTreeSet::new();
     let mut collector = Collector::default();
     let mut id = None;
+    let mut version = None;
     for path in paths {
         let Input { host, failures } =
             serde_json::from_reader(std::io::BufReader::new(std::fs::File::open(path)?))?;
@@ -216,6 +221,11 @@ pub fn merge(paths: &[PathBuf]) -> Result<Failures> {
             id.get_or_insert_with(|| failures.classifier_id.clone()) == &failures.classifier_id,
             "classifier mismatch"
         );
+        ensure!(
+            *version.get_or_insert(failures.analyzer_version) == failures.analyzer_version,
+            "analyzer version mismatch: reports come from different analyzer versions \
+             (a report without a version counts as older); rerun every host with the same build"
+        );
         for g in failures.journal_failures {
             collector.combine(g)
         }
@@ -223,7 +233,9 @@ pub fn merge(paths: &[PathBuf]) -> Result<Failures> {
             *collector.skips.entry((s.kind, s.command)).or_default() += s.occurrences;
         }
     }
-    Ok(collector.finish(id.unwrap(), false))
+    let mut merged = collector.finish(id.unwrap(), false);
+    merged.analyzer_version = version.unwrap();
+    Ok(merged)
 }
 
 // Merging may replace only a file that an earlier merge or scan wrote.

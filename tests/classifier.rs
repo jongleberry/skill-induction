@@ -748,3 +748,51 @@ fn a_code_mode_failure_that_prints_an_interruption_word_still_reaches_the_journa
         [("test".to_owned(), 1)]
     );
 }
+
+#[test]
+fn reports_from_different_analyzer_versions_are_not_merged() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    fs::write(dir.join("rules"), rules().to_string()).unwrap();
+    let row = json!({"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"verify build"},"id":"a"}]}});
+    let result = json!({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"a","is_error":true,"content":"Exit code 1\nboom"}]}});
+    fs::write(dir.join("calls.jsonl"), format!("{row}\n{result}")).unwrap();
+    for host in ["east", "west"] {
+        invoke(
+            dir,
+            &[
+                "--classifier",
+                "rules",
+                "--host",
+                host,
+                "--input",
+                "calls.jsonl",
+                "--harness",
+                "claude",
+                "--all",
+                "--report",
+                host,
+            ],
+            true,
+        );
+    }
+    let merge = ["--merge-failures", "east", "--merge-failures", "west"];
+    let combined: Value = serde_json::from_str(&invoke(dir, &merge, true)).unwrap();
+    assert_eq!(combined["journal_failures"][0]["occurrences"], 2);
+    // The version is whatever the binary writes, so a bump does not need this test edited.
+    let west: Value = serde_json::from_str(&fs::read_to_string(dir.join("west")).unwrap()).unwrap();
+    let version = west["analyzer_version"].as_u64().unwrap();
+    assert!(version > 0);
+    assert_eq!(combined["analyzer_version"], version);
+
+    let text = fs::read_to_string(dir.join("west")).unwrap();
+    let field = format!("\"analyzer_version\":{version},");
+    for changed in [
+        text.replace(&field, &format!("\"analyzer_version\":{},", version + 1)),
+        text.replace(&field, ""),
+    ] {
+        assert_ne!(changed, text);
+        fs::write(dir.join("west"), changed).unwrap();
+        assert!(invoke(dir, &merge, false).contains("analyzer version"));
+    }
+}
