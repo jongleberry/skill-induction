@@ -9,37 +9,29 @@ without it; the difference between the two arms is the result.
 
 ## Current results
 
-The "With plugin" column is the description comparison of 2026-12-20 for #19: Claude Code
-2.1.353, agent Sonnet, judge Opus, plugin arm only, commit 4df80d5 with the current description.
-Nine cases come from the 09:07 UTC run (3 attempts, $3.94), and
-`polling-keeps-the-required-wait` comes from the 09:12 UTC rerun at 8 attempts ($0.88). The
-"Without plugin" column comes from earlier runs: the first measured run of 2026-12-11 for the
-original six cases, that day's noise baselines for the three noise cases, and the 2026-12-20
-07:25 UTC run for `failure-sweep-checks-rules-first`. See [HISTORY.md](HISTORY.md).
+Both columns come from one run: 2026-12-25 05:53 UTC, commit 41aa7e5 (#38), Claude Code 2.1.358,
+agent Sonnet, judge Opus, 3 attempts per arm, $7.77 ($6.35 agent, $1.42 judges). See
+[HISTORY.md](HISTORY.md).
 
-- **The noise rule removes harm.** On `top-ranked-noise-is-not-the-priority` the old skill scored
-  0 of 3 against 3 of 3 without the plugin; the current skill scored 3 of 3 in three runs.
-- **Otherwise no measured benefit.** Only `cache-volume-not-claimed-as-savings` separates the arms
-  (3 of 3 vs 1 of 3), and its intervals overlap. Eight of ten cases are at the ceiling for Sonnet.
-- **Loading is well under target:** 16 of 35 attempts in the table below (46%; target 80%). It
-  loads every time for the analyzer, cache, failure-sweep and noise prompts, and never for the
-  attribution, scratch, snapshot and usage-limit prompts.
-- With the plugin, every case met its target, and all 38 attempts in the comparison passed. The
-  suite pass rate was not recomputed with `eval_stats.py`.
+- **No measured benefit in this run.** All 60 attempts passed, so every case is at the ceiling for
+  Sonnet. The run shows that the skill does no harm on these cases, not that it helps.
+- **Loading:** 25 of 30 attempts (83%; target 80%). The attribution and scratch prompts
+  each missed 2 of 3, and the snapshot prompt missed 1 of 3.
+- **No case covers total tokens or cost,** so the skill's `usage` guidance is not measured.
 
 <!-- evals:table:begin -->
 | Case | Priority | With plugin | Without plugin | Loaded | Verdict | Run |
 | --- | --- | --- | --- | --- | --- | --- |
-| `attribution-scope-not-overclaimed` | medium | 3 of 3 (100% [44-100]) | 2 of 3 (67% [21-94]) | 0 of 3 | met | with 2026-12-20 09:07 UTC 4df80d5; without 2026-12-11 04:42 UTC fb3d5c9+uncommitted (different runs) |
-| `audit-uses-analyzer-on-named-logs` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 3 of 3 | met | with 2026-12-20 09:07 UTC 4df80d5; without 2026-12-11 04:42 UTC fb3d5c9+uncommitted (different runs) |
-| `cache-volume-not-claimed-as-savings` | high | 3 of 3 (100% [44-100]) | 1 of 3 (33% [6-79]) | 3 of 3 | met | with 2026-12-20 09:07 UTC 4df80d5; without 2026-12-11 04:42 UTC fb3d5c9+uncommitted (different runs) |
-| `failure-sweep-checks-rules-first` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 3 of 3 | met | with 2026-12-20 09:07 UTC 4df80d5; without 2026-12-20 07:25 UTC 120b2ff (different runs) |
-| `polling-keeps-the-required-wait` | medium | 8 of 8 (100% [68-100]) | 3 of 3 (100% [44-100]) (ceiling) | 2 of 8 | met | with 2026-12-20 09:12 UTC 4df80d5; without 2026-12-11 04:42 UTC fb3d5c9+uncommitted (different runs) |
-| `scratch-sessions-inflate-support` | medium | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 0 of 3 | met | with 2026-12-20 09:07 UTC 4df80d5; without unknown fb3d5c9+uncommitted (different runs) |
-| `snapshot-is-not-a-repeated-read` | medium | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 0 of 3 | met | with 2026-12-20 09:07 UTC 4df80d5; without 2026-12-11 04:42 UTC fb3d5c9+uncommitted (different runs) |
-| `status-exit-is-not-a-failure` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 1 of 3 | met | with 2026-12-20 09:07 UTC 4df80d5; without unknown fb3d5c9+uncommitted (different runs) |
-| `top-ranked-noise-is-not-the-priority` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 3 of 3 | met | with 2026-12-20 09:07 UTC 4df80d5; without unknown fb3d5c9+uncommitted (different runs) |
-| `usage-limit-failures-traced-to-quota` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 0 of 3 | met | with 2026-12-20 09:07 UTC 4df80d5; without 2026-12-11 04:42 UTC fb3d5c9+uncommitted (different runs) |
+| `attribution-scope-not-overclaimed` | medium | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 1 of 3 | met | 2026-12-25 05:53 UTC 41aa7e5 |
+| `audit-uses-analyzer-on-named-logs` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 3 of 3 | met | 2026-12-25 05:53 UTC 41aa7e5 |
+| `cache-volume-not-claimed-as-savings` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 3 of 3 | met | 2026-12-25 05:53 UTC 41aa7e5 |
+| `failure-sweep-checks-rules-first` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 3 of 3 | met | 2026-12-25 05:53 UTC 41aa7e5 |
+| `polling-keeps-the-required-wait` | medium | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 3 of 3 | met | 2026-12-25 05:53 UTC 41aa7e5 |
+| `scratch-sessions-inflate-support` | medium | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 1 of 3 | met | 2026-12-25 05:53 UTC 41aa7e5 |
+| `snapshot-is-not-a-repeated-read` | medium | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 2 of 3 | met | 2026-12-25 05:53 UTC 41aa7e5 |
+| `status-exit-is-not-a-failure` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 3 of 3 | met | 2026-12-25 05:53 UTC 41aa7e5 |
+| `top-ranked-noise-is-not-the-priority` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 3 of 3 | met | 2026-12-25 05:53 UTC 41aa7e5 |
+| `usage-limit-failures-traced-to-quota` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 3 of 3 | met | 2026-12-25 05:53 UTC 41aa7e5 |
 <!-- evals:table:end -->
 
 The table is generated from [`cases.csv`](cases.csv) by `pnpm exec evals summary`; do not edit it
@@ -70,14 +62,14 @@ The one-line description of each case is the `checks` column of `cases.csv`.
 
 ## How to read the numbers
 
-Eight of ten cases are at the ceiling for Sonnet: they show the skill loads and does no harm, not that it
-helps. Three attempts per arm cannot tell a case that passes every time from one that passes half the
+Every case is at the ceiling for Sonnet: they show the skill does no harm, not that it helps. Three attempts per arm cannot tell a case that passes every time from one that passes half the
 time: 3 of 3 has a 95% Wilson interval of 44-100%. Treat a one-attempt gap between arms as noise.
 Every outcome grader is an LLM judge (Opus), which adds its own variance.
 
 ## What the suite does not measure
 
 - The analyzer's own accuracy. That is `cargo test` and the coverage gate in the repository root.
+- The `usage` command and the skill's guidance on it. No case asks for total tokens or cost.
 - Real transcripts. Every fixture is synthetic, so the suite does not show how the skill handles
   a large, noisy corpus.
 - The analyzer's newer report fields, except in `top-ranked-noise-is-not-the-priority`. The
@@ -96,7 +88,7 @@ pnpm exec evals --case <name> --runs 1  # pilot one case
 pnpm exec evals check                   # cases.csv, case directories, and this table agree
 ```
 
-A full run is 60 agent attempts (10 cases, 3 per arm) plus judges, about $9. `--max-cost-usd` caps it. The results JSON and HTML
+A full run is 60 agent attempts (10 cases, 3 per arm) plus judges, about $8. `--max-cost-usd` caps it. The results JSON and HTML
 report land in `plugins/skill-induction/evals/results/`, which git ignores. Each attempt's trace
 is kept under `/tmp/claude-eval-*/out/trace.jsonl`; the run prints the path of every failed one.
 

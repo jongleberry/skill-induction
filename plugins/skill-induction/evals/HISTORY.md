@@ -2,6 +2,18 @@
 
 Newest first.
 
+## 2026-12-25: usage guidance (#38)
+
+- Question: does the paragraph on `skill-induction usage` that #38 adds to the skill body harm the
+  existing cases? The description did not change.
+- 05:53 UTC, commit 41aa7e5, Claude Code 2.1.358, agent Sonnet, judge Opus, both arms, 3 attempts
+  each, $7.77 ($6.35 agent, $1.42 judges). No case, grader or fixture changed.
+- All 60 attempts passed, 30 of 30 in each arm. `cache-volume-not-claimed-as-savings` passed 3 of 3
+  without the plugin, against 1 of 3 on 2026-12-11, so no case separates the arms now.
+- The skill loaded in 25 of 30 attempts. The 2026-12-20 run had 13 of 30. The old skill was not run
+  again, and Claude Code went from 2.1.353 to 2.1.358, so the rise is not credited to #38.
+- Not measured: the new guidance itself. No case asks for total tokens or cost.
+
 ## 2026-12-20: old vs new description (#19)
 
 - Question: does the description from #18 (which adds "run a failure sweep" and "pick which tool
