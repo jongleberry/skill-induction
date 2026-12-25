@@ -15,7 +15,7 @@ pub fn items(value: &Value) -> impl Iterator<Item = &Value> {
     value.as_array().into_iter().flatten()
 }
 
-fn text(value: &Value) -> String {
+pub fn text(value: &Value) -> String {
     if let Some(string) = value.as_str() {
         return string.to_owned();
     }
@@ -39,7 +39,7 @@ fn reported_failure(value: &Value) -> bool {
         || matches!(string(value, "status"), "failed" | "error" | "denied")
 }
 
-fn json_lines(path: &Path, mut handle: impl FnMut(Value, u64)) -> std::io::Result<u64> {
+pub fn json_lines(path: &Path, mut handle: impl FnMut(Value, u64)) -> std::io::Result<u64> {
     let mut reader = BufReader::new(File::open(path)?);
     let mut buffer = Vec::new();
     let mut line = 0;
@@ -488,7 +488,7 @@ pub fn devin_message(analysis: &mut Analysis, row: &Value, location: &Location) 
                 "input_tokens",
                 "cache_read_tokens",
                 location,
-                false,
+                true,
             );
         }
         "tool" => analysis.timed_result(
@@ -578,8 +578,10 @@ fn add_usage(
     if let (Some(input), Some(cached)) = (row[input_field].as_u64(), row[cache_field].as_u64()) {
         let total = if exclusive {
             input.saturating_add(cached).saturating_add(
+                // Claude's field, then Devin's.
                 row["cache_creation_input_tokens"]
                     .as_u64()
+                    .or(row["cache_creation_tokens"].as_u64())
                     .unwrap_or_default(),
             )
         } else {

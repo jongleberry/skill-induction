@@ -8,9 +8,10 @@ mod report;
 mod scan;
 mod similar;
 mod sqlite;
+mod usage;
 
 use anyhow::{Context, Result, bail};
-use clap::{Parser, ValueEnum};
+use clap::{Args, Parser, Subcommand, ValueEnum};
 use model::Harness;
 use scan::{Discovery, State};
 use std::io::{self, Write};
@@ -38,8 +39,10 @@ impl From<Agent> for Harness {
 }
 
 #[derive(Parser)]
-#[command(version, about)]
+#[command(version, about, args_conflicts_with_subcommands = true)]
 struct Cli {
+    #[command(subcommand)]
+    command: Option<Task>,
     /// Version 1 JSON rules for journal-worthy failures.
     #[arg(long)]
     classifier: Option<PathBuf>,
@@ -76,7 +79,48 @@ struct Cli {
     /// Skip sources whose path contains this text. Repeat to skip several.
     #[arg(long)]
     exclude: Vec<String>,
-    /// Leave out sessions that ran in a temporary directory, such as eval runs.
+    /// Leave out sessions that ran in a temporary directory, such as eval runs. Code-reviewer runs
+    /// are kept.
+    #[arg(long)]
+    exclude_temporary: bool,
+    /// Override automatic parallel worker sizing.
+    #[arg(long)]
+    jobs: Option<std::num::NonZeroUsize>,
+}
+
+#[derive(Subcommand)]
+enum Task {
+    /// Report tokens and list-price cost per harness.
+    Usage(UsageArgs),
+}
+
+#[derive(Args)]
+struct UsageArgs {
+    /// JSON list prices per model. Without it, every model is unpriced.
+    #[arg(long)]
+    prices: Option<PathBuf>,
+    /// Combine usage reports from distinct hosts. Repeat for each report.
+    #[arg(long, conflicts_with_all = ["input", "harness", "host", "since", "exclude", "exclude_temporary", "jobs"])]
+    merge: Vec<PathBuf>,
+    /// File or directory to scan. Repeat to scan multiple paths.
+    #[arg(long)]
+    input: Vec<PathBuf>,
+    /// Limit discovery to this agent or identify an explicit input's format.
+    #[arg(long, value_enum)]
+    harness: Option<Agent>,
+    /// Count only requests made at or after this Unix timestamp in seconds.
+    #[arg(long, default_value_t = 0)]
+    since: u64,
+    /// Label the source machine. Merging requires it.
+    #[arg(long)]
+    host: Option<String>,
+    /// Write the JSON report to this file instead of standard output.
+    #[arg(long)]
+    report: Option<PathBuf>,
+    /// Skip sources whose path contains this text. Repeat to skip several.
+    #[arg(long)]
+    exclude: Vec<String>,
+    /// Leave out sessions that ran in a temporary directory. Code-reviewer runs are kept.
     #[arg(long)]
     exclude_temporary: bool,
     /// Override automatic parallel worker sizing.
@@ -118,7 +162,59 @@ fn aliases(source: &Path, output: &Path) -> Result<bool> {
     Ok(output_path(source)? == output || source.canonicalize()? == output)
 }
 
+// Call only after the output guard, so an excluded transcript is still protected.
+fn exclude(discovery: &mut Discovery, texts: &[String]) {
+    discovery.inputs.retain(|path, _| {
+        let path = path.to_string_lossy();
+        !texts.iter().any(|text| path.contains(text.as_str()))
+    });
+}
+
+fn in_pool<T: Send>(
+    jobs: Option<std::num::NonZeroUsize>,
+    work: impl FnOnce() -> T + Send,
+) -> Result<T> {
+    Ok(match jobs {
+        Some(jobs) => rayon::ThreadPoolBuilder::new()
+            .num_threads(jobs.get())
+            .build()?
+            .install(work),
+        None => work(),
+    })
+}
+
+fn run_usage(args: UsageArgs) -> Result<()> {
+    let report = args.report.as_deref().map(output_path).transpose()?;
+    let prices = usage::load_prices(args.prices.as_deref())?;
+    let mut discovery = Discovery::default();
+    if args.merge.is_empty() {
+        discovery = Discovery::discover(&args.input, args.harness.map(Into::into))?;
+    }
+    if let Some(path) = &report {
+        let foreign = path.exists() && !usage::is_usage_report(path);
+        guard_output(path, foreign || discovery.inputs.contains_key(path))?;
+        for input in args.merge.iter().chain(&args.prices) {
+            guard_output(path, aliases(input, path)?)?;
+        }
+    }
+    if !args.merge.is_empty() {
+        return output(report, &usage::merge(&args.merge, prices.as_ref())?);
+    }
+    exclude(&mut discovery, &args.exclude);
+    let selection = usage::Selection {
+        since: args.since,
+        exclude_temporary: args.exclude_temporary,
+    };
+    let summary = in_pool(args.jobs, || {
+        usage::collect(discovery, &selection, args.host, prices.as_ref())
+    })?;
+    output(report, &summary)
+}
+
 fn run(cli: Cli) -> Result<()> {
+    if let Some(Task::Usage(args)) = cli.command {
+        return run_usage(args);
+    }
     let report = cli.report.as_deref().map(output_path).transpose()?;
     if !cli.merge_failures.is_empty() {
         if let Some(path) = &report {
@@ -148,24 +244,14 @@ fn run(cli: Cli) -> Result<()> {
         };
         guard_output(path, classifier || discovery.inputs.contains_key(path))?;
     }
-    // Exclude only after the output guard, so an excluded transcript is still protected.
-    discovery.inputs.retain(|path, _| {
-        let path = path.to_string_lossy();
-        !cli.exclude.iter().any(|text| path.contains(text.as_str()))
-    });
+    exclude(&mut discovery, &cli.exclude);
     let previous = state
         .as_deref()
         .map(State::load)
         .transpose()?
         .unwrap_or_default();
     let scan = || scan::scan(discovery, previous, cli.modified_since);
-    let (entries, issues) = match cli.jobs {
-        Some(jobs) => rayon::ThreadPoolBuilder::new()
-            .num_threads(jobs.get())
-            .build()?
-            .install(scan),
-        None => scan(),
-    };
+    let (entries, issues) = in_pool(cli.jobs, scan)?;
     let summary = report::build(
         &entries,
         issues,

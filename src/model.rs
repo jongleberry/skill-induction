@@ -2,7 +2,7 @@ use crate::attribution::Attribution;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Harness {
     Claude,
@@ -141,6 +141,8 @@ pub struct Session {
     pub id: String,
     /// The session ran in a temporary directory, as eval runs and scratch work do.
     pub temporary: bool,
+    /// The session is a code-reviewer run. Such a run is never counted as temporary.
+    pub code_review: bool,
     pub turns: u64,
     pub calls: u64,
     pub usage_records: u64,
@@ -158,6 +160,8 @@ pub mod sessions {
         // Older checkpoints lack it; parse them so the version check can name the problem.
         #[serde(default)]
         temporary: bool,
+        #[serde(default)]
+        code_review: bool,
         turns: u64,
         calls: u64,
         usage_records: u64,
@@ -172,6 +176,7 @@ pub mod sessions {
         struct Borrowed<'a> {
             id: &'a str,
             temporary: bool,
+            code_review: bool,
             turns: u64,
             calls: u64,
             usage_records: u64,
@@ -182,6 +187,7 @@ pub mod sessions {
             .map(|s| Borrowed {
                 id: &s.id,
                 temporary: s.temporary,
+                code_review: s.code_review,
                 turns: s.turns,
                 calls: s.calls,
                 usage_records: s.usage_records,
@@ -199,6 +205,7 @@ pub mod sessions {
             .map(|r| Session {
                 id: r.id,
                 temporary: r.temporary,
+                code_review: r.code_review,
                 turns: r.turns,
                 calls: r.calls,
                 usage_records: r.usage_records,

@@ -268,3 +268,25 @@ fn exit_code_lines_inside_command_output_are_not_the_status() {
     assert_eq!(exit_code("output\nProcess exited with code 3"), Some(3));
     assert!(classify_text("job.log:\nExit code 2", false, true, false) == Outcome::Success);
 }
+
+#[test]
+fn escalation_requests_name_literal_and_templated_commands() {
+    let requests = escalation_requests(
+        r#"tools.exec_command({cmd: "printf \"a\\tb\"\t|\ntr\r x", sandbox_permissions: "require_escalated"});
+tools.exec_command({cmd: `git -C ${dir} push`, sandbox_permissions: "require_escalated"});
+tools.exec_command({cmd: `${command}`, sandbox_permissions: "require_escalated"});"#,
+    );
+    let requests: Vec<_> = requests
+        .iter()
+        .map(|request| (request.command.as_deref(), request.label.as_deref()))
+        .collect();
+    assert_eq!(
+        requests,
+        [
+            (Some("printf \"a\\tb\"\t|\ntr\r x"), Some("printf")),
+            // A template's text is not the command that ran, so it only names it.
+            (None, Some("git push")),
+            (None, None),
+        ]
+    );
+}

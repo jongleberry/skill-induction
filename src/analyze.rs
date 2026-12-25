@@ -40,15 +40,30 @@ static LITERAL_CMD: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
-// The commands a code-mode script asks to run outside the sandbox, one entry per request: the
-// command when its call names it as a literal, otherwise None (built at run time or by a helper).
-fn escalation_requests(script: &str) -> Vec<Option<String>> {
+// A `cmd` option that is a template with values filled in at run time, such as `git -C ${dir} push`.
+static TEMPLATE_CMD: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\bcmd\s*:\s*`((?:[^`\\]|\\.)*)`").unwrap());
+
+/// A code-mode script's request to run a command outside the sandbox.
+#[derive(Clone, Default)]
+pub struct EscalationRequest {
+    /// The command, when its call names it as a literal.
+    command: Option<String>,
+    /// What the command does. None when a helper or a variable supplies the whole command.
+    pub label: Option<String>,
+}
+
+fn command_label(command: &str) -> String {
+    operation("exec_command", &serde_json::json!({ "cmd": command })).0
+}
+
+pub fn escalation_requests(script: &str) -> Vec<EscalationRequest> {
     let starts: Vec<usize> = script
         .match_indices("exec_command")
         .map(|(start, _)| start)
         .collect();
-    let mut requests: Vec<Option<String>> = vec![
-        None;
+    let mut requests = vec![
+        EscalationRequest::default();
         ESCALATION
             .find_iter(&script[..starts.first().copied().unwrap_or(script.len())])
             .count()
@@ -61,8 +76,21 @@ fn escalation_requests(script: &str) -> Vec<Option<String>> {
             Some(unescape(raw).trim().to_owned())
         });
         match (count, literal) {
-            (1, Some(command)) => requests.push(Some(command)),
-            _ => requests.extend(std::iter::repeat_n(None, count)),
+            (1, Some(command)) => requests.push(EscalationRequest {
+                label: Some(command_label(&command)),
+                command: Some(command),
+            }),
+            _ => {
+                let label = TEMPLATE_CMD
+                    .captures(call)
+                    .map(|captures| command_label(&unescape(&captures[1])))
+                    .filter(|label| label != "shell");
+                let request = EscalationRequest {
+                    command: None,
+                    label,
+                };
+                requests.extend(std::iter::repeat_n(request, count));
+            }
         }
     }
     requests
@@ -155,7 +183,7 @@ struct Call {
     outcome: Outcome,
     escalation: bool,
     // Requests a code-mode script made to leave the sandbox that no logged command has claimed.
-    escalations: Vec<Option<String>>,
+    escalations: Vec<EscalationRequest>,
     parallel: bool,
     nested: bool,
     wrapper: bool,
@@ -260,9 +288,17 @@ fn failure_operations(call: &Call) -> Vec<String> {
     operations
 }
 
-fn temporary(cwd: &str) -> bool {
+/// A code-reviewer run checks out its pull request under a temporary directory, but it is real work.
+pub fn code_review(cwd: &str) -> bool {
+    cwd.split('/')
+        .any(|part| part.starts_with("code-reviewer-run-"))
+}
+
+pub fn temporary(cwd: &str) -> bool {
     [
         "/tmp/",
+        "/var/tmp/",
+        "/private/var/tmp/",
         "/private/tmp/",
         "/var/folders/",
         "/private/var/folders/",
@@ -290,7 +326,7 @@ pub fn shell_tool(name: &str) -> bool {
     )
 }
 
-fn operation(name: &str, args: &Value) -> (String, bool, bool) {
+pub fn operation(name: &str, args: &Value) -> (String, bool, bool) {
     let Some(command) = command(args).filter(|_| shell_tool(name)) else {
         let name = name.strip_prefix("functions.").unwrap_or(name);
         let label = if identifier(name) {
@@ -445,6 +481,7 @@ impl Analysis {
         if !cwd.is_empty() && cwd != self.cwd {
             self.cwd = cwd.to_owned();
             self.session.temporary |= temporary(cwd);
+            self.session.code_review |= code_review(cwd);
             self.context.repository =
                 remote_name(remote).or_else(|| checkout_repository(Path::new(cwd)));
         } else if let Some(repository) = remote_name(remote) {
@@ -579,7 +616,7 @@ impl Analysis {
                     let found = call
                         .escalations
                         .iter()
-                        .position(|request| *request == command);
+                        .position(|request| request.command == command);
                     found.map(|n| call.escalations.remove(n)).is_some()
                 })
             });
@@ -877,10 +914,7 @@ impl Analysis {
         for call in &calls {
             // A request no logged command claimed was declined, or ran a command the script built.
             for request in &call.escalations {
-                let operation = request.as_ref().map_or_else(
-                    || call.operation.clone(),
-                    |command| operation("exec_command", &serde_json::json!({ "cmd": command })).0,
-                );
+                let operation = request.label.as_ref().unwrap_or(&call.operation).clone();
                 self.record(
                     Kind::Sandbox,
                     vec![operation],
@@ -1112,6 +1146,7 @@ impl Analysis {
     pub fn finish(mut self, id: String) -> Session {
         self.flush();
         self.session.id = id;
+        self.session.temporary &= !self.session.code_review;
         self.session
     }
 }

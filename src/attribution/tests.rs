@@ -51,6 +51,12 @@ fn resolves_linked_worktree_metadata_and_missing_checkouts() {
         checkout_repository(&root.join("base")).as_deref(),
         Some("github.com/example/repo")
     );
+    // A worktree deleted from inside its checkout.
+    assert_eq!(
+        checkout_repository(&root.join("base/.claude/worktrees/gone")).as_deref(),
+        Some("github.com/example/repo")
+    );
+    // Another deleted directory could have been its own checkout.
     assert!(checkout_repository(&root.join("base/missing")).is_none());
     assert!(checkout_repository(root).is_none());
 }

@@ -1,0 +1,1 @@
+{"type":"assistant","timestamp":"2026-12-10T09:00:00Z","message":{"id":"r1","model":"claude-sonnet-5-6","usage":{"input_tokens":100,"cache_creation_input_tokens":50,"cache_read_input_tokens":0,"output_tokens":10,"cache_creation":{"ephemeral_5m_input_tokens":50,"ephemeral_1h_input_tokens":0}},"content":[]},"entrypoint":"sdk-cli","cwd":"/tmp/code-reviewer-run-a1/tree"}

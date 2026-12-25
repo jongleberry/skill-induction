@@ -19,7 +19,7 @@ skill-induction --input /path/to/transcripts --harness devin
 skill-induction --state ./local-audit.checkpoint --report ./local-audit.json
 ```
 
-Use `--exclude TEXT` to skip sources whose path contains the text, and `--exclude-temporary` to leave out sessions whose working directory is under `/tmp` or the macOS temporary folders, such as eval runs and scratch work.
+Use `--exclude TEXT` to skip sources whose path contains the text, and `--exclude-temporary` to leave out sessions whose working directory is under `/tmp`, `/var/tmp` or the macOS temporary folders, such as eval runs and scratch work. Code-reviewer runs (a `code-reviewer-run-*` directory) are real work in a temporary directory, so they stay in.
 
 Use `--modified-since UNIX_SECONDS` for an explicit modification-time cutoff. Use the same scope and state path on each incremental run. The checkpoint stores a version, source paths, file identities and timestamps, and per-source pattern summaries. Unchanged sources reuse their summaries. Changed sources are read again so turns and call pairs that cross the previous file boundary remain intact. Deleted or out-of-scope sources drop out. Version 9 checkpoints include model and repository attribution, whether each session ran in a temporary directory, and Antigravity tool payloads counted as skipped when undecodable, and Codex code-mode commands. The checkpoint and each failure report also record an analyzer version, bumped whenever parsing or classification changes. A checkpoint from another analyzer version (or from before the field existed) is not reused: every source is read again. Use a fresh state path when upgrading from an older version. When rolling back to a binary without classifier support, use a fresh `--state` path. Older readers cannot decode the new failure patterns even with the same checkpoint version. Use one writer per checkpoint. Both output files are written by atomic replacement.
 
@@ -35,11 +35,11 @@ The analyzer parallelizes work across transcript files and Devin session chains,
 | Antigravity CLI (`agy`) | `~/.gemini/antigravity-cli/conversations/*.db` | `steps.idx` |
 | Devin | `devin/cli/sessions.db` and `devin/cli/transcripts` under `~/.local/share` or `$XDG_DATA_HOME` | SQLite `message_nodes.node_id` scoped by session, or export `steps[].step_id` |
 
-Antigravity supports SQLite trajectory format 0. Legacy standalone `.pb` trajectories are reported as skipped. Devin reads each saved main chain and deduplicates matching exports. Grok prompt-only legacy histories contain insufficient tool evidence. Reports carry bounded examples and coverage counts. Raw prompts, arguments and full tool output stay in the source files. Classifier reports and checkpoints include scrubbed first error lines. These lines, paths and operation names can still contain local context.
+Antigravity supports SQLite trajectory format 0. Legacy standalone `.pb` trajectories are reported as skipped. Devin reads each saved main chain and deduplicates matching exports. Grok prompt-only legacy histories contain insufficient tool evidence. A SQLite database that a read-only sandbox keeps SQLite from opening is read in place when it has no unmerged writes, and otherwise from a private copy in the temporary directory (size-limited, see `COPY_LIMIT` in `src/sqlite.rs`). Reports carry bounded examples and coverage counts. Raw prompts, arguments and full tool output stay in the source files. Classifier reports and checkpoints include scrubbed first error lines. These lines, paths and operation names can still contain local context.
 
 ## Read the report
 
-Each finding gives frequency, affected session count, implicated attempts, and up to three evidence pointers. `temporary_sessions` counts how many of those sessions ran in a temporary directory; when it is most of them, the finding likely comes from eval or scratch runs. A failed turn whose message is a usage limit, a rate limit, or an expired login is reported as `harness_stop`, apart from `turn_failure`. A shell failure or retry with a known exit code carries it as a second operation, such as `["pr-shepherd", "exit 12"]`, because some tools report a status through their exit code. Package runners are labelled by the tool they run: `pnpm exec gh pr view` counts as `gh pr view`. A failed SSH host key check counts as sandbox friction. An attempt can appear in multiple categories. Exact repeated calls or short sequences within a turn count as cycles. Failed calls followed by the same call count as retries, including adjacent invalid-argument corrections. Sandbox requests and permission failures share one group with an operation breakdown.
+Each finding gives frequency, affected session count, implicated attempts, and up to three evidence pointers. `temporary_sessions` counts how many of those sessions ran in a temporary directory; when it is most of them, the finding likely comes from eval or scratch runs. `code_review_sessions` counts code-reviewer runs, which are never counted as temporary. A failed turn whose message is a usage limit, a rate limit, or an expired login is reported as `harness_stop`, apart from `turn_failure`. A shell failure or retry with a known exit code carries it as a second operation, such as `["pr-shepherd", "exit 12"]`, because some tools report a status through their exit code. Package runners are labelled by the tool they run: `pnpm exec gh pr view` counts as `gh pr view`. A failed SSH host key check counts as sandbox friction. An attempt can appear in multiple categories. Exact repeated calls or short sequences within a turn count as cycles. Failed calls followed by the same call count as retries, including adjacent invalid-argument corrections. Sandbox requests and permission failures share one group with an operation breakdown.
 
 The `repeated_workflow` finding counts contiguous chains of two to six successful calls within a turn, including chains inside long turns. A chain must contain at least two different operations. Failed or unresolved calls, escalated calls, bookkeeping tools, and observed parallel batches break a chain. Antigravity uses its planner-step boundaries to identify batches. Support counts each transcript once, while occurrences count matching windows, including overlaps. A chain is closed within the length bound if no extension occurs in the same set of transcripts. Only closed chains appear in the report. By default a chain needs three supporting transcripts, and chains with the same set of operations share one slot. The highest-ranked chain gets the slot. Use `--all` to see the other closed chains.
 
@@ -51,6 +51,31 @@ The `repeated_workflow` finding counts contiguous chains of two to six successfu
 Each finding lists harnesses and occurrence counts for models recorded in those harnesses. Attribution uses the context of the source pointer. An unknown count covers records without a model label. Repository attribution uses a recorded Git remote or the origin of a local checkout. A finding names a single repository when every occurrence resolves to that repository. Repository counts and unknown occurrences distinguish multi-repo evidence from missing metadata.
 
 Cache findings count reported uncached input tokens when a subsequent comparable request has a sharply lower cache read. Some providers expose request metrics and Grok exposes turn totals. A cache signal can reflect expiry or a context change, so report the token count as observed volume. Use `--all` to include low-frequency groups and `--limit` to choose the report size.
+
+## Report tokens and cost
+
+`skill-induction usage` totals the tokens each harness recorded. It reads the same stores, with its own options (`skill-induction usage --help`) and no checkpoint.
+
+```sh
+prices=plugins/skill-induction/skills/skill-induction/references/prices.json
+skill-induction usage --since "$(($(date +%s) - 14 * 86400))" --prices "$prices"
+```
+
+- `rows` holds the counts, one row per host, harness, model, repository, session type, directory, and prompt size. `totals` adds them up along each of those. `uncached_input`, `cache_write_5m`, `cache_write_1h`, `cache_write_unspecified` and `cache_read` do not overlap, and their sum is the prompt. Only Claude Code records how long a cache write lives.
+- `calls` counts model requests. A response is counted once, however many lines, forked sessions or Devin branches repeat it. When a Claude response took several requests, each one counts, including the advisor model's, which the response's own total leaves out.
+- `session_type` is `interactive`, `headless`, `subagent`, `approval_reviewer` (Codex) or `unknown`. Grok, Antigravity and Devin do not record it. `directory` is `project`, `temporary`, `code_review` or `unknown`.
+- `context` is the prompt size of a request. Grok records turns, so a turn of several requests is `unknown`.
+- `harnesses` holds compactions (null where the harness does not record them), sandbox escalations by command with the number a hook, a reviewer or the user refused, and `cache_rewrites`: requests that read almost nothing from a cache that held most of the previous prompt, grouped by the idle time before them. Requests recorded without a time are kept whatever the `--since`. Grok's compaction count covers each whole session, even with `--since`.
+- `list_price_usd` is `"unpriced"` when the price file has no entry for the model, no rate for a kind of token it used, or no way to pick a rate that depends on prompt size. In a total it covers the priced rows, and `unpriced_calls` counts the rest. It is the API list price at standard speed, not what a subscription cost.
+
+The [price file](plugins/skill-induction/skills/skill-induction/references/prices.json) holds dollars per million tokens, with its source and date. It ships with the skill and covers Claude models. Add other models to a copy, and check the date before quoting a cost.
+
+To combine machines, run each with the same build, the same `--since` and its own `--host`, then merge the reports. A merge prices the summed rows, so pass `--prices` to it.
+
+```sh
+skill-induction usage --since "$since" --host laptop --report laptop.json
+skill-induction usage --merge laptop.json --merge desktop.json --prices "$prices" --report combined.json
+```
 
 ## Find journal-worthy failures
 

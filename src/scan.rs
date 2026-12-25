@@ -34,8 +34,8 @@ impl Format {
 }
 
 #[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
-struct Stamp {
-    bytes: u64,
+pub struct Stamp {
+    pub bytes: u64,
     modified_seconds: u64,
     modified_nanos: u32,
     #[cfg(unix)]
@@ -72,7 +72,7 @@ fn stamp(path: &Path) -> Result<Option<Stamp>> {
     }))
 }
 
-fn stamps(path: &Path, format: Format) -> Result<Vec<Option<Stamp>>> {
+pub fn stamps(path: &Path, format: Format) -> Result<Vec<Option<Stamp>>> {
     let mut stamps = vec![stamp(path)?];
     match format {
         Format::Grok => {
@@ -278,11 +278,7 @@ fn scan_one(
     modified_since: u64,
 ) -> Result<Option<Entry>> {
     let before = stamps(path, format)?;
-    if before
-        .iter()
-        .flatten()
-        .all(|stamp| stamp.modified_seconds < modified_since)
-    {
+    if !modified(&before, modified_since) {
         return Ok(None);
     }
     if let Some(prior) = prior
@@ -314,6 +310,13 @@ fn scan_one(
     }))
 }
 
+pub fn modified(stamps: &[Option<Stamp>], since: u64) -> bool {
+    stamps
+        .iter()
+        .flatten()
+        .any(|stamp| stamp.modified_seconds >= since)
+}
+
 fn verified_stamps(before: Vec<Option<Stamp>>, after: Vec<Option<Stamp>>) -> Vec<Option<Stamp>> {
     if before == after { before } else { Vec::new() }
 }
@@ -322,7 +325,7 @@ fn verified_stamps(before: Vec<Option<Stamp>>, after: Vec<Option<Stamp>>) -> Vec
 /// Bump it whenever a change alters what a transcript yields (readers, attribution,
 /// failure classification), so cached checkpoints and merged reports from an older
 /// binary are not mixed with the new behavior.
-pub const ANALYZER_VERSION: u32 = 5;
+pub const ANALYZER_VERSION: u32 = 6;
 
 #[derive(Deserialize, Serialize)]
 pub struct State {
