@@ -1,29 +1,100 @@
 use crate::analyze::Analysis;
+use crate::attribution::percent_decode;
 use crate::json::{args, devin_message};
 use crate::model::{Location, Session};
-use anyhow::Result;
+use crate::scan::{Format, stamps};
+use anyhow::{Context, Result, ensure};
 use prost::Message;
 use rayon::prelude::*;
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::{Connection, ErrorCode, OpenFlags};
 use serde_json::Value;
+use std::collections::HashMap;
 use std::path::Path;
 use std::time::Duration;
+use tempfile::TempDir;
 
-fn read_only(path: &Path) -> Result<Connection> {
+/// A read-only connection, and the private copy it reads when the original could not be opened.
+pub struct Database {
+    connection: Connection,
+    _copy: Option<TempDir>,
+}
+
+impl std::ops::Deref for Database {
+    type Target = Connection;
+
+    fn deref(&self) -> &Connection {
+        &self.connection
+    }
+}
+
+fn open(target: &str, uri: OpenFlags) -> rusqlite::Result<Connection> {
     let connection = Connection::open_with_flags(
-        path,
-        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        target,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX | uri,
     )?;
     connection.busy_timeout(Duration::from_secs(2))?;
+    // SQLite opens the files on first use.
+    connection.pragma_query_value(None, "schema_version", |_| Ok(()))?;
     Ok(connection)
+}
+
+// Copying a larger database would cost more disk than a report is worth.
+const COPY_LIMIT: u64 = 256 << 20;
+
+/// Reading a WAL database needs its shared-memory file, which SQLite cannot create or lock when a
+/// sandbox makes the directory read-only.
+pub fn read_only(path: &Path) -> Result<Database> {
+    let name = path.to_str().context("database path is not UTF-8")?;
+    let error = match open(name, OpenFlags::empty()) {
+        Ok(connection) => {
+            return Ok(Database {
+                connection,
+                _copy: None,
+            });
+        }
+        Err(error) => error,
+    };
+    if !matches!(
+        error.sqlite_error_code(),
+        Some(ErrorCode::CannotOpen | ErrorCode::ReadOnly)
+    ) {
+        return Err(error.into());
+    }
+    let before = stamps(path, Format::Agy)?;
+    let [Some(database), wal] = before.as_slice() else {
+        return Err(error.into());
+    };
+    if wal.as_ref().is_none_or(|wal| wal.bytes == 0) {
+        // Everything is in the main file, so ignoring the WAL loses nothing.
+        let escaped = name
+            .replace('%', "%25")
+            .replace('?', "%3f")
+            .replace('#', "%23");
+        let connection = open(
+            &format!("file:{escaped}?immutable=1"),
+            OpenFlags::SQLITE_OPEN_URI,
+        )?;
+        return Ok(Database {
+            connection,
+            _copy: None,
+        });
+    }
+    ensure!(database.bytes <= COPY_LIMIT, "too large to copy");
+    let directory = tempfile::tempdir()?;
+    let copy = directory.path().join("copy.db");
+    std::fs::copy(path, &copy)?;
+    std::fs::copy(format!("{name}-wal"), directory.path().join("copy.db-wal"))?;
+    ensure!(stamps(path, Format::Agy)? == before, "changed during copy");
+    let connection = open(&copy.to_string_lossy(), OpenFlags::empty())?;
+    Ok(Database {
+        connection,
+        _copy: Some(directory),
+    })
 }
 
 pub fn devin(path: &Path) -> Result<(Vec<Session>, u64)> {
     let connection = read_only(path)?;
-    let has_directory: bool = connection.query_row(
-        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('sessions') WHERE name = 'working_directory')",
-        [], |row| row.get(0),
-    )?;
+    let has_directory = connection.column_exists(None, "sessions", "working_directory")?;
     let mut query = connection.prepare(if has_directory {
         "SELECT id, main_chain_id, working_directory FROM sessions WHERE main_chain_id IS NOT NULL ORDER BY id"
     } else {
@@ -57,14 +128,18 @@ struct DevinHead {
     cwd: String,
 }
 
+/// A worker's own connection, which each item it handles checks.
+pub fn opened(connection: &Result<Database>) -> Result<&Database> {
+    connection
+        .as_ref()
+        .map_err(|error| anyhow::anyhow!("{error}"))
+}
+
 fn read_devin_session(
-    connection: &mut Result<Connection>,
+    connection: &mut Result<Database>,
     head: DevinHead,
 ) -> Result<(Session, u64)> {
-    let connection = connection
-        .as_ref()
-        .map_err(|error| anyhow::anyhow!("{error}"))?;
-    devin_chain(connection, head)
+    devin_chain(opened(connection)?, head)
 }
 
 fn devin_chain(
@@ -105,34 +180,66 @@ fn devin_chain(
 
 // These field numbers are the subset used by the observed trajectory schema, format 0.
 #[derive(Message)]
-struct AgyMetadata {
+pub struct AgyMetadata {
+    #[prost(message, optional, tag = "1")]
+    pub created: Option<AgyTime>,
     #[prost(message, optional, tag = "4")]
-    tool: Option<AgyTool>,
+    pub tool: Option<AgyTool>,
     #[prost(message, optional, tag = "9")]
-    usage: Option<AgyUsage>,
+    pub usage: Option<AgyUsage>,
 }
 #[derive(Message)]
-struct AgyTool {
+pub struct AgyTime {
+    #[prost(int64, tag = "1")]
+    pub seconds: i64,
+}
+#[derive(Message)]
+pub struct AgyTool {
     #[prost(string, tag = "1")]
-    id: String,
+    pub id: String,
     #[prost(string, tag = "2")]
-    name: String,
+    pub name: String,
     #[prost(string, tag = "3")]
-    arguments: String,
+    pub arguments: String,
 }
 #[derive(Message)]
-struct AgyUsage {
+pub struct AgyUsage {
     #[prost(uint64, optional, tag = "2")]
-    uncached_input: Option<u64>,
+    pub uncached_input: Option<u64>,
+    // Includes thinking tokens.
+    #[prost(uint64, tag = "3")]
+    pub output: u64,
     #[prost(uint64, tag = "5")]
-    cached_input: u64,
+    pub cached_input: u64,
     #[prost(string, tag = "7")]
+    pub response_id: String,
+}
+#[derive(Message)]
+struct AgyGenerationRow {
+    #[prost(message, optional, tag = "1")]
+    generation: Option<AgyGeneration>,
+}
+#[derive(Message)]
+struct AgyGeneration {
+    #[prost(message, optional, tag = "4")]
+    usage: Option<AgyUsage>,
+    #[prost(string, tag = "19")]
     model: String,
 }
 #[derive(Message)]
-struct AgyError {
+struct AgyTrajectory {
+    #[prost(message, optional, tag = "1")]
+    workspace: Option<AgyWorkspace>,
+}
+#[derive(Message)]
+struct AgyWorkspace {
+    #[prost(string, tag = "1")]
+    uri: String,
+}
+#[derive(Message)]
+pub struct AgyError {
     #[prost(string, tag = "2")]
-    message: String,
+    pub message: String,
 }
 #[derive(Message)]
 struct AgyStep {
@@ -150,6 +257,37 @@ struct AgyToolResult {
     output: String,
 }
 
+fn agy_blobs(connection: &Connection, table: &str) -> Result<Vec<Vec<u8>>> {
+    if !connection.table_exists(None, table)? {
+        return Ok(Vec::new());
+    }
+    let mut query =
+        connection.prepare(&format!("SELECT data FROM {table} WHERE data IS NOT NULL"))?;
+    let rows = query.query_map([], |row| row.get(0))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Steps name a response, and the generation table names the model that wrote it.
+pub fn agy_models(connection: &Connection) -> Result<HashMap<String, String>> {
+    Ok(agy_blobs(connection, "gen_metadata")?
+        .iter()
+        .filter_map(|data| {
+            let generation = AgyGenerationRow::decode(data.as_slice()).ok()?.generation?;
+            Some((generation.usage?.response_id, generation.model))
+        })
+        .collect())
+}
+
+pub fn agy_workspace(connection: &Connection) -> Result<String> {
+    Ok(agy_blobs(connection, "trajectory_metadata_blob")?
+        .iter()
+        .find_map(|data| {
+            let workspace = AgyTrajectory::decode(data.as_slice()).ok()?.workspace?;
+            percent_decode(workspace.uri.strip_prefix("file://")?)
+        })
+        .unwrap_or_default())
+}
+
 pub fn agy(path: &Path) -> Result<(Vec<Session>, u64)> {
     let connection = read_only(path)?;
     let mut query = connection.prepare(
@@ -159,6 +297,8 @@ pub fn agy(path: &Path) -> Result<(Vec<Session>, u64)> {
     let mut rows = query.query([])?;
     let mut analysis = Analysis::default();
     analysis.harness = Some(crate::model::Harness::Agy);
+    analysis.identify("", &agy_workspace(&connection)?, "");
+    let models = agy_models(&connection)?;
     let mut unsupported = 0;
     let mut same_batch = false;
     while let Some(row) = rows.next()? {
@@ -184,10 +324,14 @@ pub fn agy(path: &Path) -> Result<(Vec<Session>, u64)> {
         if let Some(usage) = metadata.usage
             && let Some(uncached) = usage.uncached_input
         {
-            analysis.identify(&usage.model, "", "");
+            let model = models
+                .get(&usage.response_id)
+                .map(String::as_str)
+                .unwrap_or_default();
+            analysis.identify(model, "", "");
             analysis.usage(
                 "",
-                &usage.model,
+                model,
                 uncached.saturating_add(usage.cached_input),
                 usage.cached_input,
                 &location,

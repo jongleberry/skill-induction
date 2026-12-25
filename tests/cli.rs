@@ -1089,6 +1089,7 @@ fn temporary_sessions_are_counted_and_can_be_left_out() {
         ("eval-a", "/tmp/eval-a"),
         ("eval-b", "/tmp/eval-b"),
         ("work", "/home/dev/app"),
+        ("review", "/tmp/code-reviewer-run-a1/tree"),
     ] {
         let rows = [
             serde_json::json!({"type": "user", "cwd": cwd, "message": {"content": "check"}}),
@@ -1104,9 +1105,10 @@ fn temporary_sessions_are_counted_and_can_be_left_out() {
     assert_eq!(
         (
             stop["sessions"].as_u64(),
-            stop["temporary_sessions"].as_u64()
+            stop["temporary_sessions"].as_u64(),
+            stop["code_review_sessions"].as_u64()
         ),
-        (Some(3), Some(2))
+        (Some(4), Some(2), Some(1))
     );
     assert!(finding(&report, "turn_failure").is_null());
 
@@ -1118,7 +1120,8 @@ fn temporary_sessions_are_counted_and_can_be_left_out() {
         "--exclude-temporary",
     ]);
     let stop = finding(&report, "harness_stop");
-    assert_eq!(stop["sessions"], 1);
+    assert_eq!(stop["sessions"], 2);
+    assert_eq!(stop["code_review_sessions"], 1);
     assert!(stop.get("temporary_sessions").is_none());
 
     let report = run(&[
@@ -1129,7 +1132,7 @@ fn temporary_sessions_are_counted_and_can_be_left_out() {
         "--exclude",
         "eval-",
     ]);
-    assert_eq!(report["coverage"]["claude"]["files"], 1);
+    assert_eq!(report["coverage"]["claude"]["files"], 2);
 
     // An excluded transcript is still protected from being overwritten by the report.
     let excluded = dir.path().join("eval-a.jsonl");

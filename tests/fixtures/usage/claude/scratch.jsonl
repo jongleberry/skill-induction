@@ -1,0 +1,1 @@
+{"type":"assistant","timestamp":"2026-12-10T09:00:00Z","message":{"id":"x1","model":"claude-unlisted","usage":{"input_tokens":100,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":10,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0}},"content":[]},"entrypoint":"sdk-cli","cwd":"/var/tmp/eval-1"}

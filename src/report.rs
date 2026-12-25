@@ -24,6 +24,7 @@ struct Aggregate {
     uncached_input_tokens: u64,
     sessions: u64,
     temporary_sessions: u64,
+    code_review_sessions: u64,
     harnesses: BTreeSet<Harness>,
     models_by_harness: BTreeMap<Harness, ModelCounts>,
     repositories: BTreeSet<String>,
@@ -147,6 +148,8 @@ struct Finding {
     sessions: u64,
     #[serde(skip_serializing_if = "is_zero")]
     temporary_sessions: u64,
+    #[serde(skip_serializing_if = "is_zero")]
+    code_review_sessions: u64,
     attempts: u64,
     uncached_input_tokens: u64,
     harnesses: BTreeSet<Harness>,
@@ -239,6 +242,7 @@ pub fn build(
                     let finding = aggregate.entry(group).or_default();
                     finding.sessions += u64::from(!sandbox_seen);
                     finding.temporary_sessions += u64::from(!sandbox_seen && session.temporary);
+                    finding.code_review_sessions += u64::from(!sandbox_seen && session.code_review);
                     sandbox_seen = true;
                     let example = finding.add(evidence, path, &session.id, harness);
                     let name = pattern
@@ -256,6 +260,7 @@ pub fn build(
                     let finding = aggregate.entry(pattern.clone()).or_default();
                     finding.sessions += 1;
                     finding.temporary_sessions += u64::from(session.temporary);
+                    finding.code_review_sessions += u64::from(session.code_review);
                     finding.add(evidence, path, &session.id, harness);
                     if pattern.kind.measures_recovery() {
                         finding.recovery.add(evidence);
@@ -315,6 +320,7 @@ pub fn build(
                 occurrences: finding.occurrences,
                 sessions: finding.sessions,
                 temporary_sessions: finding.temporary_sessions,
+                code_review_sessions: finding.code_review_sessions,
                 attempts: finding.attempts,
                 uncached_input_tokens: finding.uncached_input_tokens,
                 harnesses: finding.harnesses,

@@ -65,7 +65,8 @@ pub fn checkout_repository(cwd: &Path) -> Option<String> {
     if !cwd.is_absolute() {
         return None;
     }
-    let cwd = cwd.canonicalize().ok()?;
+    // A deleted worktree still belongs to the checkout that contained it.
+    let cwd = cwd.ancestors().find_map(|path| path.canonicalize().ok())?;
     let git = cwd
         .ancestors()
         .map(|path| path.join(".git"))
@@ -103,7 +104,11 @@ pub fn grok_working_directory(transcript: &Path) -> Option<String> {
     if project.parent()?.file_name()? != "sessions" {
         return None;
     }
-    let encoded = project.file_name()?.to_str()?.as_bytes();
+    percent_decode(project.file_name()?.to_str()?).filter(|value| Path::new(value).is_absolute())
+}
+
+pub fn percent_decode(encoded: &str) -> Option<String> {
+    let encoded = encoded.as_bytes();
     let mut source = encoded.iter().copied();
     let mut decoded = Vec::with_capacity(encoded.len());
     while let Some(byte) = source.next() {
@@ -116,9 +121,7 @@ pub fn grok_working_directory(transcript: &Path) -> Option<String> {
         };
         decoded.push(byte);
     }
-    String::from_utf8(decoded)
-        .ok()
-        .filter(|value| Path::new(value).is_absolute())
+    String::from_utf8(decoded).ok()
 }
 
 #[cfg(test)]

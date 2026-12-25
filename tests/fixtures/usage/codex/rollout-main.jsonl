@@ -1,0 +1,12 @@
+{"type":"session_meta","timestamp":"2026-12-10T08:00:00Z","payload":{"source":"cli","cwd":"/home/dev/app","git":{"repository_url":"https://github.com/example/app.git"}}}
+{"type":"token_usage_record","timestamp":"2026-12-10T08:01:00Z","payload":{"response_id":"r1","model":"gpt-example","usage":{"input_tokens":1000,"cached_input_tokens":400,"cache_write_input_tokens":0,"output_tokens":20}}}
+{"type":"token_usage_record","timestamp":"2026-12-10T08:01:00Z","payload":{"response_id":"r1","model":"gpt-example","usage":{"input_tokens":1000,"cached_input_tokens":400,"cache_write_input_tokens":0,"output_tokens":20}}}
+{"type":"token_usage_record","timestamp":"2026-12-10T08:02:00Z","payload":{"response_id":"r2","model":"gpt-example","usage":{"input_tokens":2000,"cached_input_tokens":1500,"cache_write_input_tokens":0,"output_tokens":30}}}
+{"type":"response_item","timestamp":"2026-12-10T08:05:00Z","payload":{"type":"custom_tool_call","call_id":"c1","name":"exec","input":"await tools.exec_command({cmd: \"git fetch origin\", sandbox_permissions: \"require_escalated\"});\nawait tools.exec_command({cmd: `git -C ${dir} push`, sandbox_permissions: \"require_escalated\"});"}}
+{"type":"response_item","timestamp":"2026-12-10T08:04:00Z","payload":{"type":"custom_tool_call","call_id":"c0","name":"apply_patch","input":"*** Begin Patch"}}
+{"type":"response_item","timestamp":"2026-12-10T08:05:00Z","payload":{"type":"custom_tool_call_output","call_id":"c1","output":[{"type":"input_text","text":"Script failed: This action was rejected due to unacceptable risk."}]}}
+{"type":"response_item","timestamp":"2026-12-10T08:05:00Z","payload":{"type":"custom_tool_call","call_id":"c2","name":"exec","input":"await run(helper, {sandbox_permissions: \"require_escalated\"})"}}
+{"type":"response_item","timestamp":"2026-12-10T08:05:00Z","payload":{"type":"function_call","call_id":"c3","name":"exec_command","arguments":"{\"cmd\": \"git commit -m x\", \"sandbox_permissions\": \"require_escalated\"}"}}
+{"type":"response_item","timestamp":"2026-12-10T08:05:00Z","payload":{"type":"function_call_output","call_id":"c3","output":"exit: 0"}}
+{"type":"response_item","timestamp":"2026-12-10T08:05:00Z","payload":{"type":"message","role":"assistant"}}
+{"type":"compacted","timestamp":"2026-12-10T08:06:00Z","payload":{}}
