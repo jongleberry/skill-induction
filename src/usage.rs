@@ -461,7 +461,7 @@ pub fn collect(
                         && !devin.insert(transcript.session.clone());
                     let left_out =
                         selection.exclude_temporary && transcript.directory == Directory::Temporary;
-                    if !copied && !left_out {
+                    if !copied && !left_out && !transcript.outside() {
                         sums.add(transcript, name);
                     }
                 }

@@ -381,6 +381,45 @@ fn a_wal_database_in_a_read_only_directory_is_read_with_its_unmerged_writes() {
 }
 
 #[test]
+fn a_session_wholly_before_the_cutoff_is_not_one_without_usage() {
+    let dir = tempfile::tempdir().unwrap();
+    let sql = include_str!("fixtures/usage/devin.sql");
+    let native = dir.path().join("devin");
+    let transcripts = dir.path().join("transcripts");
+    fs::create_dir(&native).unwrap();
+    fs::create_dir(&transcripts).unwrap();
+    // Its first session has later messages; its second ends before the cutoff.
+    let path = database(&native, "sessions.db", sql);
+    rusqlite::Connection::open(&path)
+        .unwrap()
+        .execute_batch(
+            "INSERT INTO sessions VALUES ('unmetered', '/home/dev/app', 0);
+             INSERT INTO message_nodes VALUES ('unmetered', 0, NULL, '{\"role\":\"user\"}', 1796889602);",
+        )
+        .unwrap();
+    // An export of the earlier session stays a copy.
+    fs::copy(fixture("devin-export.json"), transcripts.join("s.json")).unwrap();
+    let input = dir.path().to_str().unwrap();
+    let report = usage(&["--since", "1796889601", "--input", input]);
+    let devin = &report["harnesses"]["devin"];
+    assert_eq!(total(&report, "by_harness", "devin")["calls"], 2);
+    assert_eq!(devin["sessions"], 1);
+    assert_eq!(devin["sessions_without_usage"], 1);
+
+    let path = database(dir.path(), "t.db", include_str!("fixtures/usage/agy.sql"));
+    let input = path.to_str().unwrap();
+    let report = usage(&[
+        "--harness",
+        "agy",
+        "--since",
+        "1796889700",
+        "--input",
+        input,
+    ]);
+    assert_eq!(report["harnesses"]["agy"], Value::Null);
+}
+
+#[test]
 fn a_copied_request_still_precedes_the_next_one_in_its_fork() {
     let report = usage(&["--harness", "claude", "--input", &fixture("claude-fork")]);
     // The original is read first, so the fork's copy of its request adds no call.

@@ -53,6 +53,9 @@ pub struct Transcript {
     /// IDs of the compactions. None when the harness does not record them.
     pub compactions: Option<Vec<String>>,
     pub skipped_records: u64,
+    // Whether a record's time was in the requested period, and whether one was before it.
+    inside: bool,
+    before: bool,
     // The last request each tool call made, by call ID.
     requests: HashMap<String, usize>,
 }
@@ -80,6 +83,8 @@ impl Transcript {
             escalations: Vec::new(),
             compactions: None,
             skipped_records: 0,
+            inside: false,
+            before: false,
             requests: HashMap::new(),
         }
     }
@@ -99,6 +104,18 @@ impl Transcript {
         if self.repository.is_none() {
             self.worktree = herdr_project(cwd);
         }
+    }
+
+    fn includes(&mut self, selection: &Selection, at: Option<f64>) -> bool {
+        let included = selection.includes(at);
+        self.inside |= included && at.is_some();
+        self.before |= !included;
+        included
+    }
+
+    /// Whether the whole session came before the period. A shared or touched store still lists it.
+    pub fn outside(&self) -> bool {
+        self.before && !self.inside && self.calls.is_empty()
     }
 
     // A transcript can repeat a call's line, so only its first copy counts.
@@ -188,7 +205,7 @@ fn claude(path: &Path, selection: &Selection) -> Result<Transcript> {
         }
         transcript.locate(string(&row, "cwd"), "");
         let at = seconds(&row, "timestamp");
-        if !selection.includes(at) {
+        if !transcript.includes(selection, at) {
             return;
         }
         if row["subtype"] == "compact_boundary" {
@@ -269,7 +286,7 @@ fn codex(path: &Path, selection: &Selection) -> Result<Transcript> {
             );
         }
         let at = seconds(&row, "timestamp");
-        if !selection.includes(at) {
+        if !transcript.includes(selection, at) {
             return;
         }
         match (kind, string(payload, "type")) {
@@ -347,7 +364,7 @@ fn grok(path: &Path, selection: &Selection) -> Result<Transcript> {
     for turn in items(&sidecar(path, "usage.json")?["turns"]) {
         let at = seconds(turn, "endedAt");
         let calls = count(turn, "modelCalls");
-        if calls == 0 || !selection.includes(at) {
+        if !transcript.includes(selection, at) || calls == 0 {
             continue;
         }
         let input = count(turn, "inputTokens");
@@ -392,7 +409,7 @@ fn agy(path: &Path, selection: &Selection) -> Result<Transcript> {
             continue;
         };
         let at = metadata.created.map(|time| time.seconds as f64);
-        if !selection.includes(at) {
+        if !transcript.includes(selection, at) {
             continue;
         }
         if let Some(usage) = metadata.usage
@@ -453,12 +470,15 @@ fn devin_session(
 ) -> Result<Transcript> {
     let mut transcript = Transcript::new(path, Harness::Devin);
     transcript.locate(cwd, "");
+    // The query leaves out earlier messages.
+    transcript.before = selection.since > 0;
     let mut query = connection.prepare_cached(
         "SELECT chat_message, created_at FROM message_nodes
          WHERE session_id = ?1 AND created_at >= ?2 ORDER BY node_id",
     )?;
     let mut rows = query.query(rusqlite::params![id, selection.since as i64])?;
     while let Some(row) = rows.next()? {
+        transcript.inside = true;
         let Ok(message) = serde_json::from_str::<Value>(row.get_ref(0)?.as_str()?) else {
             transcript.skipped_records += 1;
             continue;
@@ -500,7 +520,7 @@ fn devin_export(path: &Path, selection: &Selection) -> Result<Transcript> {
     for step in items(&root["steps"]) {
         let usage = &step["metrics"];
         let at = seconds(step, "timestamp");
-        if usage["prompt_tokens"].is_null() || !selection.includes(at) {
+        if !transcript.includes(selection, at) || usage["prompt_tokens"].is_null() {
             continue;
         }
         let input = count(usage, "prompt_tokens");

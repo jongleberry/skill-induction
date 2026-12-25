@@ -35,7 +35,7 @@ The analyzer parallelizes work across transcript files and Devin session chains,
 | Antigravity CLI (`agy`) | `~/.gemini/antigravity-cli/conversations/*.db` | `steps.idx` |
 | Devin | `devin/cli/sessions.db` and `devin/cli/transcripts` under `~/.local/share` or `$XDG_DATA_HOME` | SQLite `message_nodes.node_id` scoped by session, or export `steps[].step_id` |
 
-Antigravity supports SQLite trajectory format 0. Legacy standalone `.pb` trajectories are reported as skipped. Devin reads each saved main chain and deduplicates matching exports. Grok prompt-only legacy histories contain insufficient tool evidence. A SQLite database that a read-only sandbox keeps SQLite from opening is read in place when it has no unmerged writes, and otherwise from a private copy in the temporary directory (up to 256 MB, WAL included). Reports carry bounded examples and coverage counts. Raw prompts, arguments and full tool output stay in the source files. Classifier reports and checkpoints include scrubbed first error lines. These lines, paths and operation names can still contain local context.
+Antigravity supports SQLite trajectory format 0. Legacy standalone `.pb` trajectories are reported as skipped. Devin reads each saved main chain and deduplicates matching exports. Grok prompt-only legacy histories contain insufficient tool evidence. A SQLite database that a read-only sandbox keeps SQLite from opening is read in place when it has no unmerged writes, and otherwise from a private copy in the temporary directory (size-limited, see `COPY_LIMIT` in `src/sqlite.rs`). Reports carry bounded examples and coverage counts. Raw prompts, arguments and full tool output stay in the source files. Classifier reports and checkpoints include scrubbed first error lines. These lines, paths and operation names can still contain local context.
 
 ## Read the report
 
@@ -58,7 +58,7 @@ Cache findings count reported uncached input tokens when a subsequent comparable
 
 ```sh
 prices=plugins/skill-induction/skills/skill-induction/references/prices.json
-skill-induction usage --since "$(date -d '14 days ago' +%s)" --prices "$prices"
+skill-induction usage --since "$(($(date +%s) - 14 * 86400))" --prices "$prices"
 ```
 
 - `rows` holds the counts, one row per host, harness, model, repository, session type, directory, and prompt size. `totals` adds them up along each of those. `uncached_input`, `cache_write_5m`, `cache_write_1h`, `cache_write_unspecified` and `cache_read` do not overlap, and their sum is the prompt. Only Claude Code records how long a cache write lives.
