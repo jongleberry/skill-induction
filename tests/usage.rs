@@ -256,6 +256,9 @@ fn an_unreadable_grok_sidecar_skips_the_session() {
     let sidecar = dir.path().join("usage.json");
     fs::write(&sidecar, "{}").unwrap();
     fs::set_permissions(&sidecar, fs::Permissions::from_mode(0o000)).unwrap();
+    if fs::File::open(&sidecar).is_ok() {
+        return; // Root reads it anyway.
+    }
     let report = usage(&["--harness", "grok", "--input", dir.path().to_str().unwrap()]);
     assert_eq!(report["skipped_sources"], 1);
 }
@@ -337,35 +340,55 @@ fn antigravity_joins_each_response_to_its_model() {
 fn a_wal_database_in_a_read_only_directory_is_read_with_its_unmerged_writes() {
     use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().unwrap();
-    let live = dir.path().join("live");
-    fs::create_dir(&live).unwrap();
-    let sql = include_str!("fixtures/usage/agy.sql");
-    let path = database(&live, "t.db", "PRAGMA journal_mode = WAL;");
-    let writer = rusqlite::Connection::open(&path).unwrap();
-    writer.execute_batch(sql).unwrap();
-    // The writer still holds its rows in the WAL. A closed database has none left there.
-    for (name, files) in [
-        ("unmerged", &["t.db", "t.db-wal"][..]),
-        ("merged", &["t.db"]),
+    for (harness, file, sql, calls) in [
+        ("agy", "t.db", include_str!("fixtures/usage/agy.sql"), 1),
+        (
+            "devin",
+            "sessions.db",
+            include_str!("fixtures/usage/devin.sql"),
+            3,
+        ),
     ] {
-        if name == "merged" {
-            writer
-                .execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")
-                .unwrap();
+        let live = dir.path().join(harness);
+        fs::create_dir(&live).unwrap();
+        let path = database(&live, file, "PRAGMA journal_mode = WAL;");
+        let writer = rusqlite::Connection::open(&path).unwrap();
+        writer.execute_batch(sql).unwrap();
+        // The open writer keeps its rows in the WAL until a checkpoint merges them.
+        for merged in [false, true] {
+            if merged {
+                writer
+                    .execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")
+                    .unwrap();
+            }
+            // The name needs escaping in a SQLite URI.
+            let sealed = dir.path().join(format!("{harness} {merged} 100%#?"));
+            fs::create_dir(&sealed).unwrap();
+            let input = sealed.join(file);
+            fs::copy(&path, &input).unwrap();
+            if !merged {
+                let wal = format!("{file}-wal");
+                fs::copy(live.join(&wal), sealed.join(&wal)).unwrap();
+            }
+            fs::set_permissions(&sealed, fs::Permissions::from_mode(0o555)).unwrap();
+            let report = usage(&["--harness", harness, "--input", input.to_str().unwrap()]);
+            fs::set_permissions(&sealed, fs::Permissions::from_mode(0o755)).unwrap();
+            assert_eq!(report["skipped_source_examples"], json!([]), "{harness}");
+            let total = total(&report, "by_harness", harness);
+            assert_eq!(total["calls"], calls, "{harness} merged: {merged}");
         }
-        // The name needs escaping in a SQLite URI.
-        let sealed = dir.path().join(format!("{name} 100%#?"));
-        fs::create_dir(&sealed).unwrap();
-        for file in files {
-            fs::copy(live.join(file), sealed.join(file)).unwrap();
-        }
-        fs::set_permissions(&sealed, fs::Permissions::from_mode(0o555)).unwrap();
-        let input = sealed.join("t.db");
-        let report = usage(&["--harness", "agy", "--input", input.to_str().unwrap()]);
-        fs::set_permissions(&sealed, fs::Permissions::from_mode(0o755)).unwrap();
-        assert_eq!(report["skipped_source_examples"], json!([]), "{name}");
-        assert_eq!(total(&report, "by_harness", "agy")["calls"], 1, "{name}");
     }
+}
+
+#[test]
+fn a_copied_request_still_precedes_the_next_one_in_its_fork() {
+    let report = usage(&["--harness", "claude", "--input", &fixture("claude-fork")]);
+    // The original is read first, so the fork's copy of its request adds no call.
+    assert_eq!(total(&report, "by_harness", "claude")["calls"], 2);
+    assert_eq!(
+        report["harnesses"]["claude"]["cache_rewrites"][0]["rewrites"],
+        1
+    );
 }
 
 #[test]

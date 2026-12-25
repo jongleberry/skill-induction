@@ -9,14 +9,23 @@ use rayon::prelude::*;
 use rusqlite::{Connection, ErrorCode, OpenFlags};
 use serde_json::Value;
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tempfile::TempDir;
 
 /// A read-only connection, and the private copy it reads when the original could not be opened.
 pub struct Database {
     connection: Connection,
-    _copy: Option<TempDir>,
+    copy: Option<TempDir>,
+}
+
+impl Database {
+    /// What other connections must open to read the same data: the copy, when there is one.
+    pub fn source(&self, original: &Path) -> PathBuf {
+        self.copy
+            .as_ref()
+            .map_or(original.into(), |directory| directory.path().join(COPY))
+    }
 }
 
 impl std::ops::Deref for Database {
@@ -38,6 +47,7 @@ fn open(target: &str, uri: OpenFlags) -> rusqlite::Result<Connection> {
     Ok(connection)
 }
 
+const COPY: &str = "copy.db";
 // Copying a larger database would cost more disk than a report is worth.
 const COPY_LIMIT: u64 = 256 << 20;
 
@@ -49,7 +59,7 @@ pub fn read_only(path: &Path) -> Result<Database> {
         Ok(connection) => {
             return Ok(Database {
                 connection,
-                _copy: None,
+                copy: None,
             });
         }
         Err(error) => error,
@@ -61,7 +71,7 @@ pub fn read_only(path: &Path) -> Result<Database> {
         return Err(error.into());
     }
     let before = stamps(path, Format::Agy)?;
-    let [Some(database), wal] = before.as_slice() else {
+    let [Some(_), wal] = before.as_slice() else {
         return Err(error.into());
     };
     if wal.as_ref().is_none_or(|wal| wal.bytes == 0) {
@@ -76,24 +86,26 @@ pub fn read_only(path: &Path) -> Result<Database> {
         )?;
         return Ok(Database {
             connection,
-            _copy: None,
+            copy: None,
         });
     }
-    ensure!(database.bytes <= COPY_LIMIT, "too large to copy");
+    let bytes: u64 = before.iter().flatten().map(|stamp| stamp.bytes).sum();
+    ensure!(bytes <= COPY_LIMIT, "too large to copy");
     let directory = tempfile::tempdir()?;
-    let copy = directory.path().join("copy.db");
+    let copy = directory.path().join(COPY);
     std::fs::copy(path, &copy)?;
     std::fs::copy(format!("{name}-wal"), directory.path().join("copy.db-wal"))?;
     ensure!(stamps(path, Format::Agy)? == before, "changed during copy");
     let connection = open(&copy.to_string_lossy(), OpenFlags::empty())?;
     Ok(Database {
         connection,
-        _copy: Some(directory),
+        copy: Some(directory),
     })
 }
 
 pub fn devin(path: &Path) -> Result<(Vec<Session>, u64)> {
     let connection = read_only(path)?;
+    let source = connection.source(path);
     let has_directory = connection.column_exists(None, "sessions", "working_directory")?;
     let mut query = connection.prepare(if has_directory {
         "SELECT id, main_chain_id, working_directory FROM sessions WHERE main_chain_id IS NOT NULL ORDER BY id"
@@ -111,7 +123,7 @@ pub fn devin(path: &Path) -> Result<(Vec<Session>, u64)> {
         .and_then(|rows| rows.collect::<rusqlite::Result<Vec<_>>>())?;
     let records = heads
         .into_par_iter()
-        .map_init(|| read_only(path), read_devin_session)
+        .map_init(|| read_only(&source), read_devin_session)
         .collect::<Result<Vec<_>>>()?;
     let mut sessions = Vec::with_capacity(records.len());
     let mut skipped = 0;

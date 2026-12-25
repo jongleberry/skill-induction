@@ -428,6 +428,7 @@ fn agy(path: &Path, selection: &Selection) -> Result<Transcript> {
 
 fn devin(path: &Path, selection: &Selection) -> Result<Vec<Transcript>> {
     let connection = read_only(path)?;
+    let source = connection.source(path);
     let mut query = connection.prepare("SELECT id, working_directory FROM sessions ORDER BY id")?;
     let sessions = query
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
@@ -435,7 +436,7 @@ fn devin(path: &Path, selection: &Selection) -> Result<Vec<Transcript>> {
     sessions
         .into_par_iter()
         .map_init(
-            || read_only(path),
+            || read_only(&source),
             |connection, (id, cwd)| devin_session(opened(connection)?, path, id, &cwd, selection),
         )
         .collect()

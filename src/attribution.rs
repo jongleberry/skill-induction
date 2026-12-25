@@ -65,8 +65,11 @@ pub fn checkout_repository(cwd: &Path) -> Option<String> {
     if !cwd.is_absolute() {
         return None;
     }
-    // A deleted worktree still belongs to the checkout that contained it.
-    let cwd = cwd.ancestors().find_map(|path| path.canonicalize().ok())?;
+    // Claude Code keeps worktrees inside their checkout, so a deleted one still names it.
+    let cwd = cwd.canonicalize().ok().or_else(|| {
+        let (checkout, _) = cwd.to_str()?.split_once("/.claude/worktrees/")?;
+        Path::new(checkout).canonicalize().ok()
+    })?;
     let git = cwd
         .ancestors()
         .map(|path| path.join(".git"))

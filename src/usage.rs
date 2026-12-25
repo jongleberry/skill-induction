@@ -228,10 +228,9 @@ impl Sums {
         // Each model's previous request: its time, prompt size, and how much of it was cached.
         let mut previous = HashMap::<String, (Option<f64>, u64, u64)>::new();
         for call in transcript.calls {
-            if !self.first(harness, &call.id) {
-                continue;
-            }
-            counted = true;
+            // A copied request is still the one that filled the cache for the next.
+            let first = self.first(harness, &call.id);
+            counted |= first;
             let key = Key {
                 host: host.into(),
                 harness,
@@ -241,13 +240,16 @@ impl Sums {
                 directory: transcript.directory,
                 context: Context::of(call.context),
             };
-            self.rows.entry(key).or_default().add(&call.tokens);
+            if first {
+                self.rows.entry(key).or_default().add(&call.tokens);
+            }
             let Some(context) = call.context else {
                 previous.remove(&call.model);
                 continue;
             };
             let read = call.tokens.cache_read;
-            if let Some((at, size, cached)) = previous.get(&call.model)
+            if first
+                && let Some((at, size, cached)) = previous.get(&call.model)
                 && *cached >= 8192
                 && *cached >= size / 2
                 // A much smaller prompt was compacted, so its cache could not have matched.
