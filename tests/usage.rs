@@ -397,8 +397,11 @@ fn a_session_wholly_before_the_cutoff_is_not_one_without_usage() {
              INSERT INTO message_nodes VALUES ('unmetered', 0, NULL, '{\"role\":\"user\"}', 1796889602);",
         )
         .unwrap();
-    // An export of the earlier session stays a copy.
-    fs::copy(fixture("devin-export.json"), transcripts.join("s.json")).unwrap();
+    // An export of the earlier session stays a copy, even with a request after the cutoff.
+    let export = fs::read_to_string(fixture("devin-export.json")).unwrap();
+    let later = export.replace("2026-12-10T08:00:00Z", "2026-12-10T09:00:00Z");
+    assert_ne!(later, export);
+    fs::write(transcripts.join("s.json"), later).unwrap();
     let input = dir.path().to_str().unwrap();
     let report = usage(&["--since", "1796889601", "--input", input]);
     let devin = &report["harnesses"]["devin"];

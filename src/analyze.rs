@@ -28,6 +28,14 @@ static SANDBOX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?im)^(?:[^\n]{0,140}: )?(?:sandbox(?: restriction| denied| prevents| violation)|permission denied|operation not permitted|read-only file system|exec command rejected|approval (?:denied|required|rejected)|host key verification failed)\b").unwrap()
 });
 
+/// Whether a call's own arguments ask to leave the sandbox: Codex's field, then Antigravity's and
+/// Claude Code's.
+pub fn escalated(args: &Value) -> bool {
+    args["sandbox_permissions"] == "require_escalated"
+        || args["BypassSandbox"] == true
+        || args["dangerouslyDisableSandbox"] == true
+}
+
 // A code-mode script asks to run a command outside the sandbox through the call's options.
 static ESCALATION: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"sandbox_permissions\s*:\s*["'`]require_escalated["'`]"#).unwrap()
@@ -625,9 +633,7 @@ impl Analysis {
         let operation = script
             .and_then(script_tool)
             .map_or(operation, str::to_owned);
-        let escalation = claimed
-            || args["sandbox_permissions"].as_str() == Some("require_escalated")
-            || args["BypassSandbox"].as_bool() == Some(true);
+        let escalation = claimed || escalated(args);
         let target = if let Some(command) = command(args).filter(|_| shell) {
             command.trim().to_owned()
         } else {
