@@ -1,6 +1,6 @@
 //! Reads the token usage each harness records, one request at a time.
 use super::{Directory, Selection, SessionType, Tokens};
-use crate::analyze::{code_review, escalation_requests, operation, temporary};
+use crate::analyze::{code_review, escalated, escalation_requests, operation, temporary};
 use crate::attribution::{checkout_repository, grok_working_directory, remote_name};
 use crate::dataflow::utc_seconds;
 use crate::json::{args, items, json_lines, string, text};
@@ -214,7 +214,7 @@ fn claude(path: &Path, selection: &Selection) -> Result<Transcript> {
         let message = &row["message"];
         for block in items(&message["content"]) {
             match string(block, "type") {
-                "tool_use" if block["input"]["dangerouslyDisableSandbox"] == true => {
+                "tool_use" if escalated(&block["input"]) => {
                     let label = operation(string(block, "name"), &block["input"]).0;
                     transcript.escalate(string(block, "id"), vec![label]);
                 }
@@ -319,7 +319,7 @@ fn codex(path: &Path, selection: &Selection) -> Result<Transcript> {
                 } else {
                     &payload["input"]
                 });
-                if arguments["sandbox_permissions"] == "require_escalated" {
+                if escalated(&arguments) {
                     transcript.escalate(id, vec![operation(name, &arguments).0]);
                 } else if name == "exec"
                     && let Some(script) = arguments.as_str()
@@ -432,7 +432,7 @@ fn agy(path: &Path, selection: &Selection) -> Result<Transcript> {
         }
         if let Some(tool) = metadata.tool {
             let arguments = args(&Value::String(tool.arguments));
-            if arguments["BypassSandbox"] == true {
+            if escalated(&arguments) {
                 transcript.escalate(&tool.id, vec![operation(&tool.name, &arguments).0]);
                 let error = row.get_ref(1)?.as_blob_or_null()?.unwrap_or_default();
                 let error = AgyError::decode(error).unwrap_or_default().message;

@@ -1483,6 +1483,66 @@ await tools.exec_command({cmd: 'git status'});"#;
 }
 
 #[test]
+fn claude_requests_to_leave_the_sandbox_are_counted() {
+    let input = fixture("usage/claude/main.jsonl");
+    let args = ["--harness", "claude", "--all", "--input"];
+    let report = run(&[&args[..], &[input.to_str().unwrap()]].concat());
+    let activity = &finding(&report, "sandbox")["activity"];
+    assert_eq!(activity[0]["operation"], "git push");
+    assert_eq!(activity[0]["occurrences"], 2);
+}
+
+#[test]
+fn a_devin_cache_miss_counts_the_tokens_written_to_the_cache() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("sessions.db");
+    let connection = rusqlite::Connection::open(&path).unwrap();
+    // The second prompt is as large as the first only when its cache writes count.
+    connection
+        .execute_batch(include_str!("fixtures/transcripts/devin-cache.sql"))
+        .unwrap();
+    let args = ["--harness", "devin", "--all", "--input"];
+    let report = run(&[&args[..], &[path.to_str().unwrap()]].concat());
+    assert_eq!(
+        finding(&report, "cache_miss")["uncached_input_tokens"],
+        30100
+    );
+}
+
+#[test]
+fn an_antigravity_finding_names_its_model_and_repository() {
+    let dir = tempfile::tempdir().unwrap();
+    let checkout = dir.path().join("app");
+    fs::create_dir_all(checkout.join(".git")).unwrap();
+    fs::write(
+        checkout.join(".git/config"),
+        "[remote \"origin\"]\n url = https://github.com/example/agy\n",
+    )
+    .unwrap();
+    let path = dir.path().join("t.db");
+    let connection = rusqlite::Connection::open(&path).unwrap();
+    connection
+        .execute_batch(include_str!("fixtures/usage/agy.sql"))
+        .unwrap();
+    // Protobuf field 1.1 is the workspace. Each length is one byte.
+    let uri = format!("file://{}", checkout.to_str().unwrap());
+    assert!(uri.len() < 126);
+    let mut data = vec![10, uri.len() as u8 + 2, 10, uri.len() as u8];
+    data.extend(uri.as_bytes());
+    connection
+        .execute("UPDATE trajectory_metadata_blob SET data = ?1", [data])
+        .unwrap();
+    let args = ["--harness", "agy", "--all", "--input"];
+    let report = run(&[&args[..], &[path.to_str().unwrap()]].concat());
+    let sandbox = finding(&report, "sandbox");
+    assert_eq!(sandbox["repository"], "github.com/example/agy");
+    assert_eq!(
+        sandbox["models_by_harness"]["agy"]["models"]["gemini-example"],
+        2
+    );
+}
+
+#[test]
 fn a_code_mode_script_that_returns_before_its_commands_is_still_their_wrapper() {
     let dir = tempfile::tempdir().unwrap();
     for name in ["rollout-a", "rollout-b", "rollout-c"] {
