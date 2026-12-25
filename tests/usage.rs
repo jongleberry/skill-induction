@@ -420,6 +420,19 @@ fn a_session_wholly_before_the_cutoff_is_not_one_without_usage() {
 }
 
 #[test]
+fn a_prompt_over_the_limit_takes_the_long_context_price() {
+    let prices = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("plugins/skill-induction/skills/skill-induction/references/prices.json");
+    let input = fixture("codex-long");
+    let args = ["--harness", "codex", "--input", &input, "--prices"];
+    let report = usage(&[&args[..], &[prices.to_str().unwrap()]].concat());
+    let cost = |size| total(&report, "by_context", size)["list_price_usd"].clone();
+    // The published rate doubles past 272,000 input tokens.
+    assert_eq!(cost("up_to_272k"), 0.544);
+    assert_eq!(cost("up_to_400k"), 1.088);
+}
+
+#[test]
 fn a_copied_request_still_precedes_the_next_one_in_its_fork() {
     let report = usage(&["--harness", "claude", "--input", &fixture("claude-fork")]);
     // The original is read first, so the fork's copy of its request adds no call.

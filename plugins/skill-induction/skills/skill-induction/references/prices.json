@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+  "source": "https://platform.claude.com/docs/en/about-claude/pricing https://developers.openai.com/api/docs/pricing https://ai.google.dev/gemini-api/docs/pricing https://docs.devin.ai/desktop/models",
   "as_of": "2026-12-24",
   "models": [
     {"model": "claude-fable-5-2", "rates": {"input": 8, "cache_write_5m": 10, "cache_write_1h": 16, "cache_read": 0.2, "output": 40}},
@@ -22,6 +22,21 @@
     {"model": "claude-sonnet-4-6", "rates": {"input": 3, "cache_write_5m": 3.75, "cache_write_1h": 6, "cache_read": 0.3, "output": 15}},
     {"model": "claude-sonnet-4-5", "rates": {"input": 3, "cache_write_5m": 3.75, "cache_write_1h": 6, "cache_read": 0.3, "output": 15}},
     {"model": "claude-haiku-5-5", "rates": {"input": 0.1, "cache_write_5m": 0.125, "cache_write_1h": 0.2, "cache_read": 0.01, "output": 0.5}, "long_context": {"above_context_tokens": 100000, "rates": {"input": 0.5, "cache_write_5m": 0.625, "cache_write_1h": 1, "cache_read": 0.05, "output": 2.5}}},
-    {"model": "claude-haiku-4-5", "rates": {"input": 1, "cache_write_5m": 1.25, "cache_write_1h": 2, "cache_read": 0.1, "output": 5}}
+    {"model": "claude-haiku-4-5", "rates": {"input": 1, "cache_write_5m": 1.25, "cache_write_1h": 2, "cache_read": 0.1, "output": 5}},
+    {"model": "gpt-6.3-astra", "rates": {"input": 8, "cache_read": 0.4, "output": 40}, "long_context": {"above_context_tokens": 272000, "rates": {"input": 16, "cache_read": 0.8, "output": 60}}},
+    {"model": "gpt-6.2-sol", "rates": {"input": 2, "cache_read": 0.1, "output": 10}, "long_context": {"above_context_tokens": 272000, "rates": {"input": 4, "cache_read": 0.2, "output": 15}}},
+    {"model": "gpt-6.1-terra", "rates": {"input": 1, "cache_read": 0.05, "output": 5}, "long_context": {"above_context_tokens": 272000, "rates": {"input": 2, "cache_read": 0.1, "output": 7.5}}},
+    {"model": "gpt-6-luna", "rates": {"input": 0.1, "cache_read": 0.01, "output": 0.5}, "long_context": {"above_context_tokens": 272000, "rates": {"input": 0.2, "cache_read": 0.02, "output": 0.75}}},
+    {"model": "gpt-6.2-astra", "rates": {"input": 8, "cache_read": 0.4, "output": 40}, "long_context": {"above_context_tokens": 272000, "rates": {"input": 16, "cache_read": 0.8, "output": 60}}},
+    {"model": "gpt-6-astra", "rates": {"input": 10, "cache_read": 1, "output": 50}, "long_context": {"above_context_tokens": 272000, "rates": {"input": 20, "cache_read": 2, "output": 75}}},
+    {"model": "gpt-6.1-sol", "rates": {"input": 2, "cache_read": 0.1, "output": 10}, "long_context": {"above_context_tokens": 272000, "rates": {"input": 4, "cache_read": 0.2, "output": 15}}},
+    {"model": "gpt-6-sol", "rates": {"input": 2, "cache_read": 0.2, "output": 10}, "long_context": {"above_context_tokens": 272000, "rates": {"input": 4, "cache_read": 0.4, "output": 15}}},
+    {"model": "gemini-4-neon", "rates": {"input": 3, "cache_read": 0.15, "output": 15}},
+    {"model": "gemini-4-hydrogen", "rates": {"input": 1.5, "cache_read": 0.075, "output": 7.5}},
+    {"model": "gemini-4-helium", "rates": {"input": 1.5, "cache_read": 0.075, "output": 7.5}},
+    {"model": "gemini-helium", "rates": {"input": 1.5, "cache_read": 0.075, "output": 7.5}},
+    {"model": "swe-2-1-medium", "rates": {"input": 2, "cache_read": 0.2, "output": 10}},
+    {"model": "swe-2-1-high", "rates": {"input": 2, "cache_read": 0.2, "output": 10}},
+    {"model": "claude-sonnet-5-5-medium", "rates": {"input": 2, "cache_read": 0.1, "output": 10}}
   ]
 }
