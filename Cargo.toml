@@ -1,6 +1,6 @@
 [package]
 name = "skill-induction"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 description = "Find recurring friction in local agent transcripts"
 license = "MIT"
