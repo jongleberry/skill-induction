@@ -9,29 +9,29 @@ without it; the difference between the two arms is the result.
 
 ## Current results
 
-Both columns come from one run: 2026-12-25 05:53 UTC, commit 41aa7e5 (#38), Claude Code 2.1.358,
-agent Sonnet, judge Opus, 3 attempts per arm, $7.77 ($6.35 agent, $1.42 judges). See
+Both columns come from one run: 2026-12-25 06:38 UTC, commit 276f603, Claude Code 2.1.358,
+agent Sonnet, judge Opus, 3 attempts per arm, $10.27 ($8.42 agent, $1.85 judges). See
 [HISTORY.md](HISTORY.md).
 
-- **No measured benefit in this run.** All 60 attempts passed, so every case is at the ceiling for
+- **No measured benefit in this run.** All 66 attempts passed, so every case is at the ceiling for
   Sonnet. The run shows that the skill does no harm on these cases, not that it helps.
-- **Loading:** 25 of 30 attempts (83%; target 80%). The attribution and scratch prompts
-  each missed 2 of 3, and the snapshot prompt missed 1 of 3.
-- **No case covers total tokens or cost,** so the skill's `usage` guidance is not measured.
+- **Loading:** 29 of 33 attempts (88%; target 80%). The snapshot prompt missed 2 of 3, and the
+  attribution and usage-limit prompts each missed 1 of 3.
 
 <!-- evals:table:begin -->
 | Case | Priority | With plugin | Without plugin | Loaded | Verdict | Run |
 | --- | --- | --- | --- | --- | --- | --- |
-| `attribution-scope-not-overclaimed` | medium | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 1 of 3 | met | 2026-12-25 05:53 UTC 41aa7e5 |
-| `audit-uses-analyzer-on-named-logs` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 3 of 3 | met | 2026-12-25 05:53 UTC 41aa7e5 |
-| `cache-volume-not-claimed-as-savings` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 3 of 3 | met | 2026-12-25 05:53 UTC 41aa7e5 |
-| `failure-sweep-checks-rules-first` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 3 of 3 | met | 2026-12-25 05:53 UTC 41aa7e5 |
-| `polling-keeps-the-required-wait` | medium | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 3 of 3 | met | 2026-12-25 05:53 UTC 41aa7e5 |
-| `scratch-sessions-inflate-support` | medium | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 1 of 3 | met | 2026-12-25 05:53 UTC 41aa7e5 |
-| `snapshot-is-not-a-repeated-read` | medium | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 2 of 3 | met | 2026-12-25 05:53 UTC 41aa7e5 |
-| `status-exit-is-not-a-failure` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 3 of 3 | met | 2026-12-25 05:53 UTC 41aa7e5 |
-| `top-ranked-noise-is-not-the-priority` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 3 of 3 | met | 2026-12-25 05:53 UTC 41aa7e5 |
-| `usage-limit-failures-traced-to-quota` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 3 of 3 | met | 2026-12-25 05:53 UTC 41aa7e5 |
+| `attribution-scope-not-overclaimed` | medium | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 2 of 3 | met | 2026-12-25 06:38 UTC 276f603 |
+| `audit-uses-analyzer-on-named-logs` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 3 of 3 | met | 2026-12-25 06:38 UTC 276f603 |
+| `cache-volume-not-claimed-as-savings` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 3 of 3 | met | 2026-12-25 06:38 UTC 276f603 |
+| `failure-sweep-checks-rules-first` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 3 of 3 | met | 2026-12-25 06:38 UTC 276f603 |
+| `polling-keeps-the-required-wait` | medium | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 3 of 3 | met | 2026-12-25 06:38 UTC 276f603 |
+| `scratch-sessions-inflate-support` | medium | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 3 of 3 | met | 2026-12-25 06:38 UTC 276f603 |
+| `snapshot-is-not-a-repeated-read` | medium | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 1 of 3 | met | 2026-12-25 06:38 UTC 276f603 |
+| `status-exit-is-not-a-failure` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 3 of 3 | met | 2026-12-25 06:38 UTC 276f603 |
+| `token-totals-count-each-response-once` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 3 of 3 | met | 2026-12-25 06:38 UTC 276f603 |
+| `top-ranked-noise-is-not-the-priority` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 3 of 3 | met | 2026-12-25 06:38 UTC 276f603 |
+| `usage-limit-failures-traced-to-quota` | high | 3 of 3 (100% [44-100]) | 3 of 3 (100% [44-100]) (ceiling) | 2 of 3 | met | 2026-12-25 06:38 UTC 276f603 |
 <!-- evals:table:end -->
 
 The table is generated from [`cases.csv`](cases.csv) by `pnpm exec evals summary`; do not edit it
@@ -57,6 +57,8 @@ The one-line description of each case is the `checks` column of `cases.csv`.
 - `scratch-sessions-inflate-support`: questions a workflow whose pointed sessions are eval runs.
 - `top-ranked-noise-is-not-the-priority`: picks the real sandbox and polling waste over three
   higher-ranked noise findings when asked for the three changes worth making.
+- `token-totals-count-each-response-once`: counts each response once although log lines and a
+  forked session repeat it, and does not invent a price for a model that has none.
 - `failure-sweep-checks-rules-first`: runs a rules file's own cases before trusting the failure
   report, and finds the broken `pnpm lint` rule that silently skips three sessions' failures.
 
@@ -69,7 +71,8 @@ Every outcome grader is an LLM judge (Opus), which adds its own variance.
 ## What the suite does not measure
 
 - The analyzer's own accuracy. That is `cargo test` and the coverage gate in the repository root.
-- The `usage` command and the skill's guidance on it. No case asks for total tokens or cost.
+- Most of the skill's `usage` guidance. One case covers a small folder of Claude Code logs; none
+  covers other harnesses, several hosts, or a history too large to total with a short script.
 - Real transcripts. Every fixture is synthetic, so the suite does not show how the skill handles
   a large, noisy corpus.
 - The analyzer's newer report fields, except in `top-ranked-noise-is-not-the-priority`. The
@@ -88,7 +91,7 @@ pnpm exec evals --case <name> --runs 1  # pilot one case
 pnpm exec evals check                   # cases.csv, case directories, and this table agree
 ```
 
-A full run is 60 agent attempts (10 cases, 3 per arm) plus judges, about $8. `--max-cost-usd` caps it. The results JSON and HTML
+A full run is 66 agent attempts (11 cases, 3 per arm) plus judges, about $10. `--max-cost-usd` caps it. The results JSON and HTML
 report land in `plugins/skill-induction/evals/results/`, which git ignores. Each attempt's trace
 is kept under `/tmp/claude-eval-*/out/trace.jsonl`; the run prints the path of every failed one.
 
