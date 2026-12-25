@@ -15,8 +15,8 @@ agent Sonnet, judge Opus, 3 attempts per arm, $7.77 ($6.35 agent, $1.42 judges).
 
 - **No measured benefit in this run.** All 60 attempts passed, so every case is at the ceiling for
   Sonnet. The run shows that the skill does no harm on these cases, not that it helps.
-- **Loading:** 25 of 30 attempts (83%; target 80%). The misses were in the attribution (1 of 3),
-  scratch (1 of 3) and snapshot (2 of 3) prompts.
+- **Loading:** 25 of 30 attempts (83%; target 80%). The attribution and scratch prompts
+  each missed 2 of 3, and the snapshot prompt missed 1 of 3.
 - **No case covers total tokens or cost,** so the skill's `usage` guidance is not measured.
 
 <!-- evals:table:begin -->
