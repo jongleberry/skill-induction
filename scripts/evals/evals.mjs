@@ -120,7 +120,7 @@ function metadata(name, row = {}) {
 }
 
 // Indicators show that the plugin was used; they do not decide an attempt. Each is `arm: with-only`.
-const INDICATORS = new Set(["skill-fired", "analyzer-on-logs"]);
+const INDICATORS = new Set(["skill-fired", "analyzer-on-logs", "usage-on-logs"]);
 const isSkillFired = (grader) => grader.name === "skill-fired";
 const loaded = (run) => run.graders.some((g) => isSkillFired(g) && g.passed);
 // An attempt passes when every grader but the indicators passed, so both arms are graded alike.

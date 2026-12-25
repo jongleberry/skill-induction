@@ -1,6 +1,6 @@
 ---
 name: skill-induction
-description: Use when asked to audit agent sessions, find repeated retries or failures, run a failure sweep, pick which tool failures to journal, or cut agent turns and token use. Run the local transcript analyzer and turn the strongest recurring patterns into scoped scripts, CLI or MCP improvements, and measurable follow-ups.
+description: Use when asked to audit agent sessions, find repeated retries or failures, run a failure sweep, pick which tool failures to journal, total the tokens or cost of past sessions, or cut agent turns and token use. Run the local transcript analyzer and turn the strongest recurring patterns into scoped scripts, CLI or MCP improvements, and measurable follow-ups.
 ---
 
 Read every applicable `AGENTS.md` first. Repository-local policy overrides these defaults.

@@ -22,7 +22,7 @@ work; follow it. These rules add to it.
   `priority-low`; none means medium. Targets are 80, 70, 60, and 50 percent. The weighted rate
   weighs critical 4, high 3, medium 2, low 1.
 - Every case has `graders/skill-fired.md` and at least one outcome grader. Indicators
-  (`skill-fired`, `analyzer-on-logs`) are listed in `INDICATORS` in `scripts/evals/evals.mjs`
+  (`skill-fired`, `analyzer-on-logs`, `usage-on-logs`) are listed in `INDICATORS` in `scripts/evals/evals.mjs`
   and do not decide an attempt.
 - Prompts are written the way a person asks and never name the skill or the analyzer.
 - Fixtures are synthetic and self-contained: they write every file with a heredoc or inline
