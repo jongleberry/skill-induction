@@ -60,10 +60,15 @@ if ! git pull --rebase origin main; then
   echo "::error::Could not rebase the release commit onto current main. Re-run the release workflow from current main." >&2
   exit 1
 fi
+base="$(git rev-parse FETCH_HEAD)"
 release_sha="$(git rev-parse HEAD)"
 git tag -a "v$version" -m "v$version"
 if ! git push --atomic origin HEAD:main "v$version"; then
-  echo "::error::main moved while the release commit was being prepared. Re-run the release workflow from current main." >&2
+  if git fetch origin main && [ "$(git rev-parse FETCH_HEAD)" != "$base" ]; then
+    echo "::error::main moved while the release commit was being prepared. Re-run the release workflow from current main." >&2
+  else
+    echo "::error::The push of v$version failed. The lines above give the reason, such as a RELEASE_TOKEN that GitHub refuses. Fix it before running the workflow again." >&2
+  fi
   exit 1
 fi
 echo "release-sha=$release_sha" >>"$GITHUB_OUTPUT"
