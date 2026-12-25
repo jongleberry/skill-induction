@@ -41,6 +41,8 @@ pub enum Context {
     UpTo100k,
     #[serde(rename = "up_to_200k")]
     UpTo200k,
+    #[serde(rename = "up_to_272k")]
+    UpTo272k,
     #[serde(rename = "up_to_400k")]
     UpTo400k,
     #[serde(rename = "over_400k")]
@@ -51,7 +53,7 @@ pub enum Context {
 }
 
 impl Context {
-    pub const LIMITS: [u64; 4] = [50_000, 100_000, 200_000, 400_000];
+    pub const LIMITS: [u64; 5] = [50_000, 100_000, 200_000, 272_000, 400_000];
 
     pub fn of(tokens: Option<u64>) -> Self {
         let Some(tokens) = tokens else {
@@ -61,6 +63,7 @@ impl Context {
             Self::UpTo50k,
             Self::UpTo100k,
             Self::UpTo200k,
+            Self::UpTo272k,
             Self::UpTo400k,
             Self::Over400k,
         ];
