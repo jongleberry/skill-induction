@@ -2,6 +2,23 @@
 
 Newest first.
 
+## 2026-12-25: token and cost case, and a description that loads for it
+
+- New case `token-totals-count-each-response-once` (high): asks for requests, tokens and dollars by
+  model. Each response takes three log lines, one session is a fork that repeats four responses,
+  and one model has no published price. New indicator `usage-on-logs`: the `usage` command ran.
+- `SKILL.md`: the description now names "total the tokens or cost of past sessions".
+- Old description, new case only: the skill loaded in 0 of 4 attempts, all of which passed. That is
+  a pilot at 06:36 UTC (1 attempt per arm, $0.77) and a control at 06:37 UTC (plugin arm only,
+  3 attempts, $1.19). Both ran on uncommitted files.
+- New description, full suite: 06:38 UTC, commit 276f603, Claude Code 2.1.358, agent Sonnet, judge
+  Opus, both arms, 3 attempts each, $10.27 ($8.42 agent, $1.85 judges). All 66 attempts passed.
+- On the new case the skill loaded and ran `usage` in 3 of 3 attempts. On the ten older cases it
+  loaded in 26 of 30, against 25 of 30 in the 05:53 UTC run, which is noise at this size.
+- The new case is at the ceiling: Sonnet also got the totals right in all 3 attempts without the
+  plugin, with its own script. The run shows that the description loads the skill, not that the
+  skill improves the answer. A larger or multi-harness corpus might separate the arms.
+
 ## 2026-12-25: usage guidance (#38)
 
 - Question: does the paragraph on `skill-induction usage` that #38 adds to the skill body harm the
